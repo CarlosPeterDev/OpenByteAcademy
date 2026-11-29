@@ -13,10 +13,11 @@ service cloud.firestore {
       }
     }
     match /users/{uid} { allow get: if self(uid) || owner();
-      match /{collection}/{document} { allow read: if (self(uid) && collection in ['progress','bookmarks','certificates','devices','preferences','notifications']) || owner(); }
+      match /{collection}/{document} { allow read: if collection in ['progress','bookmarks','certificates','preferences','notifications'] && (self(uid) || owner()); }
     }
     match /ratings/{course}/users/{uid} { allow get: if self(uid) || owner(); }
     match /feedback/{document} { allow read: if owner(); }
+    match /importReports/{document} { allow read: if owner() && request.query.limit <= 20; }
     match /audit/{document} { allow read: if owner() && request.query.limit <= 20; }
     match /announcements/{document} { allow get: if resource.data.public == true; allow list: if request.query.limit <= 20 && resource.data.public == true; }
     // All mutations go through authenticated, validating trusted endpoints.

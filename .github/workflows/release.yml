@@ -17,6 +17,14 @@ jobs:
     permissions:
       contents: write
     steps:
+      - name: Guard private admin release destination
+        env:
+          REPOSITORY_PRIVATE: ${{ github.event.repository.private }}
+        run: |
+          if [ "$REPOSITORY_PRIVATE" != "true" ]; then
+            echo "Release blocked: admin binaries require an owner-approved private destination. Keep PHASE2_READY disabled until the repository is private or an approved private publication flow is implemented."
+            exit 1
+          fi
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         with:

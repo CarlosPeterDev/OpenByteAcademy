@@ -130,6 +130,8 @@ class _WorkspaceState extends State<Workspace> {
         'Notification composer',
         'Prompt creator',
         'Support',
+        'Audit log',
+        'Import reports',
       ],
     ];
     Widget navigation() => ListView(
@@ -387,6 +389,33 @@ class _WorkspaceState extends State<Workspace> {
                 service.user == null ? 'Sign in with Google' : 'Sign out',
               ),
             ),
+            if (service.user != null)
+              OperationForm(
+                title: 'Open a course preview',
+                fields: const ['Course ID', 'Version ID'],
+                submit: (v) async {
+                  try {
+                    final preview = await service.version(v[0], v[1]);
+                    if (mounted) {
+                      await Navigator.push(
+                        context,
+                        MaterialPageRoute<void>(
+                          builder: (_) => CourseScreen(
+                            service: service,
+                            course: {'id': v[0], 'title': preview['title']},
+                            previewVersion: v[1],
+                          ),
+                        ),
+                      );
+                    }
+                    return {'status': 'previewed'};
+                  } catch (_) {
+                    throw StateError(
+                      'Preview unavailable. Check your invitation and access expiry.',
+                    );
+                  }
+                },
+              ),
           ],
         );
       case 'Settings':
@@ -543,6 +572,40 @@ class _WorkspaceState extends State<Workspace> {
                 : v[3].split(',').map((s) => s.trim()).toList(),
             'confirmed': true,
           }),
+        );
+      case 'Audit log':
+      case 'Import reports':
+        return RemoteView(
+          key: ValueKey('$page-$revision'),
+          load: () => service.managementRecords(
+            page == 'Audit log' ? 'audit' : 'importReports',
+          ),
+          builder: (rows) => Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(page, style: Theme.of(context).textTheme.headlineMedium),
+              const SizedBox(height: 16),
+              if ((rows as List).isEmpty)
+                const EmptyState(
+                  title: 'No records yet',
+                  message: 'Verified management activity will appear here.',
+                ),
+              ...rows.map(
+                (r) => Card(
+                  child: ListTile(
+                    title: Text(
+                      r['action'] ?? '${r['courseId']} / ${r['versionId']}',
+                    ),
+                    subtitle: Text(
+                      page == 'Import reports'
+                          ? '${r['status']} · ${r['lessonCount']} lessons · ${r['checksum']}'
+                          : '${r['at']}',
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
         );
       case 'Support':
         return Column(
@@ -836,6 +899,11 @@ class _CatalogState extends State<Catalog> {
                           ),
                           const SizedBox(height: 8),
                           Text(d['summary']),
+                          Text(
+                            (d['ratingCount'] ?? 0) > 0
+                                ? '★ ${((d['ratingSum'] as num) / (d['ratingCount'] as num)).toStringAsFixed(1)} (${d['ratingCount']} ratings)'
+                                : 'No ratings yet',
+                          ),
                           const SizedBox(height: 12),
                           TextButton(
                             onPressed: () => Navigator.push(
@@ -1197,7 +1265,7 @@ class _OperationFormState extends State<OperationForm> {
                   if (widget.confirmSend &&
                       !await confirm(
                         context,
-                        'Send this notification to the selected opted-in devices?',
+                        'Preview notification before sending:\n\n${widget.fields.asMap().entries.map((e) => '${e.value}: ${controllers[e.key].text}').join('\n')}\n\nSend to these opted-in devices?',
                       )) {
                     return;
                   }

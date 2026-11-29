@@ -38,7 +38,7 @@ export async function operate(op,b,{db,auth,messaging},uid,{emulator=false,reque
     const batch=db.batch();const {exam,...publicManifest}=m;
     batch.set(db.doc(`courses/${m.courseId}`),{title:m.title,archived:false,updatedAt:stamp()},{merge:true});
     batch.create(vr,{...publicManifest,checksum:p.checksum,complete:true,lessonIds:lessons.map(l=>l.id),createdAt:stamp()});
-    batch.create(db.doc(`examKeys/${m.courseId}_${m.versionId}`),{...exam});
+    batch.create(db.doc(`examKeys/${m.courseId}_${m.versionId}`),{...exam});batch.create(db.doc(`importReports/${m.courseId}_${m.versionId}`),{courseId:m.courseId,versionId:m.versionId,checksum:p.checksum,lessonCount:lessons.length,status:'imported',at:stamp()});
     for(const lesson of lessons)batch.create(vr.collection('lessons').doc(lesson.id),lesson);
     batch.create(db.collection('audit').doc(),{uid,action:'import',courseId:m.courseId,versionId:m.versionId,at:stamp()});await batch.commit();
     return {courseId:m.courseId,versionId:m.versionId,checksum:p.checksum,lessons:lessons.length};
@@ -65,7 +65,7 @@ export async function operate(op,b,{db,auth,messaging},uid,{emulator=false,reque
   }
   if(op==='bookmark'){
     exact(b,['courseId','enabled']);if(!id(b.courseId)||typeof b.enabled!=='boolean')fail(400,'INVALID_BOOKMARK');
-    if(!(await db.doc(`catalog/${b.courseId}`).get()).exists)fail(404,'COURSE_NOT_FOUND');
+    if(b.enabled&&!(await db.doc(`catalog/${b.courseId}`).get()).exists)fail(404,'COURSE_NOT_FOUND');
     const ref=db.doc(`users/${uid}/bookmarks/${b.courseId}`);if(b.enabled)await ref.set({courseId:b.courseId,at:stamp()});else await ref.delete();return {enabled:b.enabled};
   }
   if(op==='completeLesson'){
@@ -144,7 +144,7 @@ export async function operate(op,b,{db,auth,messaging},uid,{emulator=false,reque
   }
   if(op==='deleteAccount'){
     exact(b,['confirmed']);if(b.confirmed!==true)fail(400,'CONFIRM_REQUIRED');
-    const binding=(await db.doc('config/owner').get()).data();if(binding?.uid===uid)fail(409,'REVOKE_OWNER_FIRST');
+    const binding=(await db.doc('config/owner').get()).data();if(binding?.uid===uid&&binding.enabled)fail(409,'REVOKE_OWNER_FIRST');
     await db.doc(`deletionRequests/${uid}`).set({uid,status:'pending',requestedAt:stamp()});
     await auth.updateUser(uid,{disabled:true});await auth.revokeRefreshTokens(uid);
     return cleanAccount({db,auth},uid);
@@ -153,7 +153,7 @@ export async function operate(op,b,{db,auth,messaging},uid,{emulator=false,reque
     exact(b,['uid']);if(!id(b.uid))fail(400,'INVALID_ID');
     const request=(await db.doc(`deletionRequests/${b.uid}`).get()).data();if(!request)fail(404,'DELETION_REQUEST_REQUIRED');
     if(request.status==='complete')return {status:'already_deleted'};
-    const binding=(await db.doc('config/owner').get()).data();if(binding?.uid===b.uid)fail(409,'REVOKE_OWNER_FIRST');
+    const binding=(await db.doc('config/owner').get()).data();if(binding?.uid===b.uid&&binding.enabled)fail(409,'REVOKE_OWNER_FIRST');
     await auth.updateUser(b.uid,{disabled:true});await auth.revokeRefreshTokens(b.uid);return cleanAccount({db,auth},b.uid);
   }
   fail(404,'OPERATION_NOT_FOUND');

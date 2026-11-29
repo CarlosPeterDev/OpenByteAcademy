@@ -49,4 +49,19 @@ test('account cleanup removes private nested activity and public certificate',as
  await call('profile',{});await db.doc(`users/${uid}/devices/device`).set({token:'synthetic'});
  await call('deleteAccount',{confirmed:true});assert.equal((await db.doc(`users/${uid}`).get()).exists,false);assert.equal((await db.collection('certificates').where('uid','==',uid).get()).size,0);assert.equal((await db.doc(`users/${uid}/devices/device`).get()).exists,false);
 });
+test('bounded account deletion can be resumed after the first page',async()=>{
+ const target='large-synthetic-user';const batch=db.batch();batch.set(db.doc(`users/${target}`),{schemaVersion:1});for(let i=0;i<51;i++)batch.set(db.doc(`users/${target}/devices/device-${i}`),{token:`synthetic-${i}`});await batch.commit();
+ const first=await call('deleteAccount',{confirmed:true},target);assert.equal(first.status,'pending_owner_cleanup');assert.equal((await db.collection(`users/${target}/devices`).get()).size,1);
+ const resumed=await call('processDeletion',{uid:target},'synthetic-owner');assert.equal(resumed.status,'deleted');assert.equal((await db.doc(`users/${target}`).get()).exists,false);
+});
+test('notifications reserve IDs before provider sends and never retry ambiguous sends',async()=>{
+ await db.doc('users/notify-recipient/devices/synthetic').set({token:'synthetic-token',optedIn:true});let sends=0;
+ const successful={...svc,messaging:{sendEachForMulticast:async()=>{sends++;return {successCount:1,failureCount:0};}}};
+ const data={title:'Synthetic',message:'Synthetic only',destination:null,recipients:['notify-recipient'],broadcast:false,confirmed:true};
+ const one=await operate('notify',data,successful,'synthetic-owner',{emulator:true,requestId:'notify-success'});assert.equal(one.status,'accepted');
+ await operate('notify',data,successful,'synthetic-owner',{emulator:true,requestId:'notify-success'});assert.equal(sends,1);
+ const uncertain={...svc,messaging:{sendEachForMulticast:async()=>{sends++;throw Error('Synthetic uncertain provider result');}}};
+ await assert.rejects(()=>operate('notify',data,uncertain,'synthetic-owner',{emulator:true,requestId:'notify-uncertain'}));
+ const retry=await operate('notify',data,uncertain,'synthetic-owner',{emulator:true,requestId:'notify-uncertain'});assert.equal(retry.status,'already_accepted_or_uncertain');assert.equal(sends,2);
+});
 test.after(()=>deleteApp(app));

@@ -15,6 +15,7 @@ class PlatformService extends ChangeNotifier {
   bool owner = false;
   bool busy = false;
   bool _pushOptedIn = false;
+  final requestIds = PendingRequestIds();
   StreamSubscription<String>? _refresh;
   String? error;
   User? get user => ready ? FirebaseAuth.instance.currentUser : null;
@@ -123,10 +124,15 @@ class PlatformService extends ChangeNotifier {
       try {
         await notifications(false);
       } catch (_) {
-        await FirebaseMessaging.instance.deleteToken();
+        try {
+          await FirebaseMessaging.instance.deleteToken();
+        } catch (_) {
+          /* Sign-out must still revoke the local session. */
+        }
       }
     }
     _pushOptedIn = false;
+    requestIds.clear();
     if (ready) await FirebaseAuth.instance.signOut();
     owner = false;
     error = null;
@@ -158,7 +164,7 @@ class PlatformService extends ChangeNotifier {
           body: jsonEncode({
             'operation': operation,
             'data': data,
-            'requestId': requestId ?? const Uuid().v4(),
+            'requestId': requestId ?? requestIds.begin(operation, data),
           }),
         )
         .timeout(const Duration(seconds: 30));
@@ -166,6 +172,7 @@ class PlatformService extends ChangeNotifier {
     if (response.statusCode != 200) {
       throw StateError(result['error'] as String? ?? 'Request failed');
     }
+    requestIds.succeeded(operation, data);
     return result;
   }
 
@@ -181,6 +188,10 @@ class PlatformService extends ChangeNotifier {
   }
 
   Future<Map<String, dynamic>> version(String course, String version) async {
+    if (!RegExp(r'^[a-zA-Z0-9_-]{1,80}$').hasMatch(course) ||
+        !RegExp(r'^[a-zA-Z0-9_-]{1,80}$').hasMatch(version)) {
+      throw StateError('Invalid course reference.');
+    }
     final result = await FirebaseFirestore.instance
         .doc('courses/$course/versions/$version')
         .get(const GetOptions(source: Source.server));
@@ -206,6 +217,20 @@ class PlatformService extends ChangeNotifier {
         .get(const GetOptions(source: Source.server));
     if (!d.exists) throw StateError('Course is no longer published.');
     return {'id': d.id, ...d.data()!};
+  }
+
+  Future<List<Map<String, dynamic>>> managementRecords(
+    String collection,
+  ) async {
+    if (!{'audit', 'importReports'}.contains(collection)) {
+      throw StateError('Unsupported view.');
+    }
+    final r = await FirebaseFirestore.instance
+        .collection(collection)
+        .orderBy('at', descending: true)
+        .limit(20)
+        .get(const GetOptions(source: Source.server));
+    return r.docs.map((d) => {'id': d.id, ...d.data()}).toList();
   }
 
   Future<List<Map<String, dynamic>>> announcements() async {
@@ -255,4 +280,20 @@ class PlatformService extends ChangeNotifier {
       await messaging.setAutoInitEnabled(false);
     }
   }
+}
+
+class PendingRequestIds {
+  final _pending = <String, String>{};
+  String begin(String operation, Map<String, dynamic> data) {
+    if (!{'notify', 'startExam'}.contains(operation)) return const Uuid().v4();
+    final key = '$operation:${jsonEncode(data)}';
+    if (_pending.length >= 20 && !_pending.containsKey(key)) {
+      _pending.remove(_pending.keys.first);
+    }
+    return _pending.putIfAbsent(key, () => const Uuid().v4());
+  }
+
+  void succeeded(String operation, Map<String, dynamic> data) =>
+      _pending.remove('$operation:${jsonEncode(data)}');
+  void clear() => _pending.clear();
 }

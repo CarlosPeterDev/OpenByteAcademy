@@ -117,4 +117,17 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  test('notification and exam retries reuse IDs until acknowledged', () {
+    final ids = PendingRequestIds();
+    final payload = {'title': 'Synthetic'};
+    final first = ids.begin('notify', payload);
+    expect(ids.begin('notify', payload), first);
+    ids.succeeded('notify', payload);
+    expect(ids.begin('notify', payload), isNot(first));
+    final exam = ids.begin('startExam', {'courseId': 'synthetic'});
+    expect(ids.begin('startExam', {'courseId': 'synthetic'}), exam);
+    ids.clear();
+    expect(ids.begin('startExam', {'courseId': 'synthetic'}), isNot(exam));
+  });
 }

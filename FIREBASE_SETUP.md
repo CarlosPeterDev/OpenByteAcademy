@@ -61,7 +61,7 @@ Select the existing matching registrations when prompted; select the distinct we
 
 ## 3. Install and run emulator gates
 
-Use Node 24, Java 21, Flutter stable 3.50.0 with Dart 3.14, and Android SDK through Android Studio or GitHub Actions. This environment had no Android SDK; Android build verification remains an explicit gate.
+Use Node 24, Java 21, Flutter stable 3.50.0 with Dart 3.14, and Android SDK through Android Studio or GitHub Actions. This local environment had no Android SDK. GitHub CI subsequently built both debug APKs and unsigned release AABs; real-device and signed-release verification remain explicit gates.
 
 ```sh
 npm ci --ignore-scripts

@@ -14,7 +14,7 @@ Firestore is the source of truth. Rules and APIs enforce distinct boundaries; Fi
 | `users/{uid}/progress/{course}` | stable completed IDs, derived XP, streak, UTC activity day, achievements, lastLesson, policyVersion | own/owner | published-lesson validating transaction |
 | `users/{uid}/bookmarks/{course}` | course ID and timestamp | own/owner | signed-in API |
 | `users/{uid}/certificates/{id}` | course title, version, minimal publicName consent, status, issuedAt | own/owner | grading/revocation API |
-| `users/{uid}/devices/{hash}` | opted-in FCM token | own/owner, no public reads | token registration API |
+| `users/{uid}/devices/{hash}` | opted-in FCM token | server only | token registration API |
 | `ratings/{course}/users/{uid}` | uid, rating value, timestamp | own/owner | one-per-user rating API |
 | `feedback/{id}` | UID, message, optional course, status | owner | authenticated feedback API |
 | `examCounters/{uid_course_version}` | uid, attempt count | server | attempt transaction |
@@ -29,7 +29,7 @@ No per-course fixed difficulty ladder. Only English Python is supported. Sources
 
 ## Reads/writes and quotas
 
-Catalog page: <=20 document reads, fetched on demand; each version/lesson read costs its own read. Security-rule dependent reads can also be billed (owner binding and publication/tester checks). A lesson completion uses three document reads and one transaction write; a retry still costs reads but never duplicates XP. A rating transaction uses three reads/three writes plus the current existence check. Import <=80 lessons + course/version/key/audit documents in one atomic batch (<=84 writes); <=3MB expanded ZIP and <=200KB per JSON file keep documents below 1MiB and commits below 10MiB with conservative headroom. Firestore's actual serialized overhead still needs production load measurement. No partial publication: manifest completeness and immutable version are validated before a single catalog-pointer transaction.
+Catalog page: <=20 document reads, fetched on demand; each version/lesson read costs its own read. Security-rule dependent reads can also be billed (owner binding and publication/tester checks). A lesson completion uses three document reads and one transaction write; a retry still costs reads but never duplicates XP. A rating transaction uses three reads/three writes plus the current existence check. Import <=80 lessons + course/version/key/audit documents in one atomic batch (<=85 writes); <=3MB expanded ZIP and <=200KB per JSON file keep documents below 1MiB and commits below 10MiB with conservative headroom. Firestore's actual serialized overhead still needs production load measurement. No partial publication: manifest completeness and immutable version are validated before a single catalog-pointer transaction.
 
 Current safe import cap intentionally **rejects oversized courses** instead of implementing resumable multi-request staging. Split at coherent course boundaries, or extend/review staged import before raising limits. Do not claim chunk/retry/resume support beyond idempotent whole-package retries.
 

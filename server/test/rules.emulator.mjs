@@ -20,5 +20,9 @@ test('tester grant is version-scoped and immediate revocation is enforced',async
  await env.withSecurityRulesDisabled(c=>deleteDoc(doc(c.firestore(),ref)));
  await assertFails(getDoc(doc(u2,'courses/c1/versions/v2/lessons/l1')));
 });
+test('raw push tokens stay server-only even for owner and device user',async()=>{
+ await env.withSecurityRulesDisabled(c=>setDoc(doc(c.firestore(),'users/u1/devices/synthetic'),{token:'synthetic-only'}));
+ await assertFails(getDoc(doc(u1,'users/u1/devices/synthetic')));await assertFails(getDoc(doc(owner,'users/u1/devices/synthetic')));
+});
 test('owner revocation denies existing token immediately',async()=>{await env.withSecurityRulesDisabled(c=>setDoc(doc(c.firestore(),'config/owner'),{uid:'owner',enabled:false,epoch:2}));await assertFails(getDoc(doc(owner,'courses/c1/versions/v2')));});
 test.after(async()=>env.cleanup());

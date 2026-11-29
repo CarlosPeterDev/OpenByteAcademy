@@ -1,6 +1,6 @@
 # Deployment and release runbook
 
-Nothing has been publicly deployed or released. The repository currently is public; do not publish admin APK/AAB files there. Do not change repository visibility without owner permission. Main/PR quality CI builds both products and never uploads admin artifacts. A private release destination must be explicitly approved before adding any cross-repository publication.
+Nothing has been publicly deployed or released. The repository currently is public; do not publish admin APK/AAB files there. Do not change repository visibility without owner permission. Main/PR quality CI builds both products and never uploads admin artifacts. A private release destination must be explicitly approved before adding any cross-repository publication. The configured release workflow fails closed while this repository is public; it must become private through owner action, or an approved private-release flow must be implemented, before production publishing is enabled.
 
 ## Local development and CI
 
@@ -43,7 +43,7 @@ Settings → Environments → `production` → required reviewers/branch protect
 
 Never store the Firebase service account in public config. Runtime credentials go directly into Vercel, not into Flutter artifacts. Bootstrap credentials use a separate owner environment. No workflow prints secret JSON; signing is reconstructed with 0600 permissions and removed on success/failure.
 
-Application version is from pubspec; build number is github.run_number. Signed student APK and AAB are separate release assets, plus SHA256SUMS, Latest explicitly set. Admin APK/AAB are copied to release assets **only when GitHub reports the repository is private**. For the current public repository they are built then discarded. There is no admin ZIP release. GitHub Actions' own internal artifact ZIP format is not used to distribute these binaries.
+Application version is from pubspec; build number is github.run_number. Signed student APK and AAB are separate release assets, plus SHA256SUMS, Latest explicitly set. Admin APK/AAB are copied to release assets **only when GitHub reports the repository is private**. For the current public repository, the release workflow is blocked before restoring credentials. Quality CI builds then discards admin outputs. There is no admin ZIP release. GitHub Actions' own internal artifact ZIP format is not used to distribute these binaries.
 
 ## Two Vercel projects
 
