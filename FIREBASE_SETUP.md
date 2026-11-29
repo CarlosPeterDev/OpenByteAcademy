@@ -1,0 +1,151 @@
+# Firebase setup — owner handoff, Spark only
+
+Phase 1 software is not production approved. Read `docs/IMPLEMENTATION_CHECKLIST.md` before enabling anything. No real courses are included. Do not enable the release gate while a security/build/runtime blocker remains. Never paste credentials in chat, Notion, issues, source, or URLs.
+
+## 1. Create one project without billing
+
+1. Open https://console.firebase.google.com/ (mobile browser works; use desktop-site mode for missing controls).
+2. Add project → choose your own project name/ID → **disable Google Analytics** → create. Confirm **Spark** on Usage and billing. Do not attach a billing account, accept credits/trials, or upgrade to Blaze.
+3. Build → Firestore Database → create the **default**, **Standard edition**, native-mode database in a suitable region. Region choice is effectively permanent. Start in production mode, never test mode. Do not create Storage, Cloud Functions, SQL Connect, or extension resources.
+4. Authentication → Sign-in method → enable **Google only**, select a support email. Do not enable anonymous auth: guest access is unauthenticated and ephemeral.
+5. Authentication → Settings → Authorized domains: add your exact student and admin Vercel hostnames once assigned. Keep your project's required `PROJECT_ID.firebaseapp.com` domain. Add localhost only if needed for local testing, then remove it from production after tests.
+
+## 2. Register four Firebase applications
+
+Project settings → Your apps → Add app. All registrations use the SAME project/database.
+
+| Registration | Identifier | Local configuration |
+|---|---|---|
+| Student Android | `com.openbyteacademy.student` | `android/app/src/student/google-services.json` |
+| Admin Android | `com.openbyteacademy.admin` | `android/app/src/admin/google-services.json` |
+| Student web | Choose display name `OpenByteAcademy Student Web` | `config/student-web.json` |
+| Admin web | Choose display name `OpenByteAcademy Admin Web` | `config/admin-web.json` |
+
+Register Android package IDs exactly; they cannot be renamed after registration. Android app nickname is only descriptive. Download each registration's own google-services.json into the path above (ignored by git). Web registrations do **not** require Firebase Hosting. Copy each web app's configuration from its SDK setup panel.
+
+Configuration identifiers/API keys from Firebase client configuration are public identifiers, not administrative credentials. They do not replace rules/authentication. This repository intentionally starts without actual project values. Client config can be supplied through GitHub configuration secrets to avoid accidental disclosure of unrelated settings; that does not make client identifiers confidential after build.
+
+### SHA fingerprints and OAuth
+
+Generate a Play **upload** keystore in a trusted environment, not on a shared device:
+
+```sh
+keytool -genkeypair -v -keystore upload.jks -alias upload -keyalg RSA -keysize 2048 -validity 10000
+keytool -list -v -keystore upload.jks -alias upload
+```
+
+Enter passwords interactively. Back up the keystore, alias and passwords securely, separately. Add SHA-1 **and** SHA-256 to both Firebase Android app registrations for any signing key that builds that product. For Play App Signing, add the **app signing certificate** fingerprints from Play Console → App integrity as well as the upload certificate. For debug testing only, use fingerprints from the debug keystore. Re-download google-services.json after OAuth/fingerprint changes. Keep student/admin application IDs matched to their corresponding configuration.
+
+Project Google OAuth web client ID (ends `.apps.googleusercontent.com`) is the public `GOOGLE_WEB_CLIENT_ID` for Android Google sign-in. Do not use a client secret. The Flutter app uses Firebase's Google popup provider on web.
+
+### Public Dart configuration
+
+Copy `config/student.example.json` to each of these **ignored** files:
+
+- `config/student-android.json`
+- `config/admin-android.json`
+- `config/student-web.json`
+- `config/admin-web.json`
+
+Fill the corresponding app's `FIREBASE_API_KEY`, `FIREBASE_APP_ID`, `FIREBASE_PROJECT_ID`, `FIREBASE_MESSAGING_SENDER_ID`, and web `FIREBASE_AUTH_DOMAIN`. Set `API_ORIGIN` to **that product's exact HTTPS host**, without a path. Each Vercel project serves the same trusted API; this keeps web requests same-origin. Add `APP_CHECK_SITE_KEY`, Android `GOOGLE_WEB_CLIENT_ID` and web `FCM_VAPID_KEY`. Set `FIREBASE_CONFIGURED` to true only after all relevant values are present. No admin email, UID binding, service-account JSON or private key goes into these files.
+
+This implementation initializes Firebase from dart-defines rather than generated Dart classes. If you use FlutterFire CLI, its generated `FirebaseOptions` values map directly to these fields. It is optional, not an extra Firebase project:
+
+```sh
+dart pub global activate flutterfire_cli
+flutterfire configure --project YOUR_PROJECT_ID --platforms android,web --android-package-name com.openbyteacademy.student --out lib/firebase_options_student.dart
+flutterfire configure --project YOUR_PROJECT_ID --platforms android,web --android-package-name com.openbyteacademy.admin --out lib/firebase_options_admin.dart
+```
+
+Select the existing matching registrations when prompted; select the distinct web registration for each product. Do not generate or overwrite credentials. The application does not import these optional generated files; copy their public values into the JSON configuration. This avoids an accidental default app connecting both flavors to the wrong registration.
+
+## 3. Install and run emulator gates
+
+Use Node 24, Java 21, Flutter stable 3.50.0 with Dart 3.14, and Android SDK through Android Studio or GitHub Actions. This environment had no Android SDK; Android build verification remains an explicit gate.
+
+```sh
+npm ci --ignore-scripts
+flutter pub get --enforce-lockfile
+npm test
+npm run test:rules
+flutter analyze
+flutter test
+```
+
+`test:rules` uses **demo-openbyteacademy**, synthetic accounts and fixtures; it does not use your production credentials. Never run tests that seed fixtures against production. Production import rejects `synthetic: true` packages. Tests need no owner credentials.
+
+CLI production deployment (owner only, after emulator tests pass):
+
+```sh
+npx firebase login
+npx firebase projects:list
+npx firebase deploy --project YOUR_PROJECT_ID --only firestore:rules,firestore:indexes
+```
+
+Select the existing project ID explicitly. There is no `.firebaserc` default to accidentally deploy into another project. `firebase.json` enables no paid services. Index creation is asynchronous: wait for readiness in Firestore → Indexes. Rules default-deny all writes; an empty catalog is normal.
+
+## 4. Trusted backend credentials — never client-side
+
+Create a dedicated service account in Google Cloud IAM for this Firebase project. Grant only roles needed by implemented operations: Firebase Authentication Admin (user lookup/provision/revocation/deletion), Cloud Datastore User (Firestore), Firebase Cloud Messaging API Admin (send), and Firebase App Check Token Verifier (custom backend verification). Check the exact roles shown by IAM; do not grant Owner/Editor. Consider separating bootstrap and runtime credentials further before production.
+
+If Vercel workload identity is not configured, create a service account JSON key, upload its JSON **directly to Vercel encrypted environment variables**, and store an owner-run copy only in a secure secret store. Rotate/remove old keys after replacing them. Never upload the JSON to this repository or send it to an agent in chat. The Firebase Admin SDK automatically parses `FIREBASE_SERVICE_ACCOUNT_JSON` on the server. Vercel server environment variables must not use public prefixes or be passed as Dart defines.
+
+For **each** Vercel project, Settings → Environment Variables → Production (and protected preview only if explicitly needed):
+
+| Variable | Value |
+|---|---|
+| `PLATFORM_ENABLED` | `false` until reviewed smoke-test gate |
+| `APP_CHECK_REQUIRED` | `true`; disabling it deliberately fails closed |
+| `FIREBASE_PROJECT_ID` | Your real project ID |
+| `FIREBASE_SERVICE_ACCOUNT_JSON` | Entire dedicated service account JSON, server only |
+| `FIREBASE_ALLOWED_APP_IDS` | Comma-separated four allowed Firebase app IDs |
+| `ALLOWED_ORIGINS` | Exact allowed HTTPS web origin(s), no wildcard |
+| `CERTIFICATE_VERIFY_ORIGIN` | Trusted student HTTPS origin, e.g. your assigned student site |
+
+Do not rely on Vercel's dashboard UI privacy to authorize admin requests: every privileged request checks a revoked-token-aware Firebase Google token, verified email claim, admin claim, bound UID, and binding epoch. App Check is additionally verified against allowed app IDs. Environment changes need redeployment.
+
+## 5. First owner sign-in and privileged bootstrap
+
+1. Sign into the **student** Firebase app with the intended primary Google account once. Do not use a password/anonymous provider. In Firebase Authentication → Users, confirm the provider is Google and copy your UID privately. The account must have a verified email.
+2. In your trusted owner terminal/secure CI environment, provide `FIREBASE_PROJECT_ID`, `FIREBASE_SERVICE_ACCOUNT_JSON`, `ADMIN_EMAIL` (your primary account) and `ADMIN_UID` as process environment variables. Do not put literal values in shell history. Do not add admin email/UID to student config or source.
+3. Run `node scripts/bootstrap-owner.mjs`. It checks the live Auth user, verified email, and Google provider, writes a disabled binding first, sets `admin` + `adminEpoch` claims, revokes old sessions, and enables the binding last. An interruption fails closed.
+4. Sign out, then sign in again on the admin product. Unauthorized accounts see Access denied and receive no management response. Confirm using an unrelated synthetic account in a dedicated test project before production.
+5. Enable Google account MFA through https://myaccount.google.com/security and keep recovery codes securely offline. Firebase's verified Google identity relies on the security of that Google account.
+
+Revoke access: run the same script with `--revoke`, then sign out. The Firestore binding is disabled immediately, even while an old token still carries an admin claim. Runtime APIs check the binding on each privileged call. For recovery: revoke the old binding, protect the compromised Google account/keys, sign in with the replacement approved primary Google account, then bootstrap the replacement UID privately. The script refuses to replace an active different owner without revocation.
+
+**Mobile-only option:** use a trusted private GitHub environment with required reviewers for the one-time owner bootstrap, after reviewing the script. Enter email, UID and credential JSON directly in that environment's Secrets, never a workflow input or Actions log. This repository does not include a public workflow that prints or collects these values. Alternatively use Google Cloud Shell from a browser, with a temporary scoped credential and a private terminal session, then remove temporary key copies. Cloud Shell commands are owner actions, not a paid-service requirement.
+
+## 6. App Check rollout
+
+Firebase console → App Check → register both Android apps with **Play Integrity**, using release SHA-256 fingerprints. Register both web apps with reCAPTCHA v3 and their actual permitted domains; put the public site key in web config. Check provider quotas/eligibility in console; do not enable billing. Configure App Check token verification permission on the backend service account.
+
+Start with monitoring in a separate test setup, verify legitimate release installations and Google popup flows, then enforce Firestore (and Authentication where supported) in production. Never use a debug provider/token in production builds or publish a debug token. The current app deliberately uses Play Integrity, not a debug fallback. Emulator tests exercise rules independently; they do not prove Play Integrity acceptance of sideloaded APKs. Play Integrity eligibility for sideload/testing and device support must be verified on the owner's actual devices. Unsupported clients fail closed rather than silently disabling App Check.
+
+Keep `PLATFORM_ENABLED=false` until that rollout passes. API App Check validation is mandatory from the first enabled request.
+
+## 7. FCM and web push
+
+Project settings → Cloud Messaging → Web configuration → generate Web Push certificate/VAPID public key. Put the **public** VAPID key into both web configs. Confirm Firebase Cloud Messaging HTTP v1 API is enabled for the project without a billing upgrade. Messaging credentials remain server-side. Android manifest includes POST_NOTIFICATIONS and requests permission only through explicit opt-in.
+
+`node scripts/prepare-web.mjs student|admin` generates `firebase-messaging-sw.js` from that web registration's public configuration. It must be served at the root over HTTPS, same origin as the app. Run this after each corresponding Flutter web build. Opt-out removes the device token; revoked/browser-cleared permissions still need device-level verification. Token refresh handling and complete broadcast support are tracked in the checklist; do not claim those complete yet.
+
+Test opt-in, opt-out, foreground/background messages, Android notification permission on Android 13+, browser compatibility, expired tokens and truthful accepted/failed responses. FCM accepted ≠ delivered. Notification requests reserve an idempotency ID before sending: ambiguous provider failures are not automatically resent.
+
+## 8. Vercel and GitHub setup
+
+See `docs/DEPLOYMENT.md` for exact projects, GitHub Secrets and signing. Desired student name `openbyteacademy.vercel.app` is **unverified**, not a deployed URL. Hobby is for personal/noncommercial use only: the owner must confirm actual use qualifies. If it does not qualify, report the hosting blocker; do not enable a paid plan or evade terms.
+
+Stay on Phase 1. Configure Firebase privately and report only nonsecret readiness details. Phase 2 requires owner confirmation **and** resolution of Phase 1 security/runtime/build blockers. Never set `PHASE2_READY` merely because a Firebase project exists. No automatic course generation/publication.
+
+## Primary references (checked 2026-11-29)
+
+- https://firebase.google.com/docs/flutter/setup
+- https://firebase.google.com/docs/auth/flutter/federated-auth
+- https://firebase.google.com/docs/auth/admin/custom-claims
+- https://firebase.google.com/docs/app-check/flutter/default-providers
+- https://firebase.google.com/docs/cloud-messaging/flutter/client
+- https://firebase.google.com/docs/firestore/quotas
+- https://firebase.google.com/docs/projects/billing/firebase-pricing-plans
+- https://vercel.com/docs/plans/hobby
+- https://vercel.com/docs/functions/limitations

@@ -1,0 +1,63 @@
+# Deployment and release runbook
+
+Nothing has been publicly deployed or released. The repository currently is public; do not publish admin APK/AAB files there. Do not change repository visibility without owner permission. Main/PR quality CI builds both products and never uploads admin artifacts. A private release destination must be explicitly approved before adding any cross-repository publication.
+
+## Local development and CI
+
+```sh
+flutter pub get --enforce-lockfile
+flutter run --flavor student -t lib/main_student.dart --dart-define-from-file=config/student-android.json
+flutter run --flavor admin -t lib/main_admin.dart --dart-define-from-file=config/admin-android.json
+flutter run -d chrome -t lib/main_student.dart --dart-define-from-file=config/student-web.json
+npm ci --ignore-scripts
+npm test
+npm run test:rules
+npm audit --audit-level=high
+npm run audit:secrets
+flutter analyze
+flutter test
+```
+
+Tests use synthetic identities only. No test workflow receives service-account or signing secrets. Dependencies are lockfile-pinned. Workflow actions are commit-pinned. `quality.yml` has contents:read and cancels redundant branch builds. It runs rules/integration, Node/Flutter tests, static checks, dependency/secret checks and two web + two Android flavors. Android AAB CI outputs without owner signing are **unsigned QA outputs**, not production-ready. Debug APKs are explicitly debug. Build scripts never silently sign release artifacts with debug keys.
+
+`release.yml` runs on successful gate execution within that job, on main pushes or manual dispatch, only when `PHASE2_READY=true` and the protected `production` environment approves. It repeats gates on the exact checked-out commit. Do not set the variable until Phase 1 implementation blockers are resolved and Phase 2 is authorized. `HOSTING_VERIFIED=true` is an additional deployment switch after actual hosting smoke tests; do not use it to bypass tests. No second Vercel Git auto-deployment trigger should be connected.
+
+For a private repository, GitHub Actions private minutes/storage quotas are account-specific; check https://docs.github.com/billing/managing-billing-for-your-products/managing-billing-for-github-actions/about-billing-for-github-actions before enabling repeated Android builds. Do not enable paid overages. A public repository may have different hosted-runner allowance; do not assume unlimited free entitlement. Matrix avoided to reduce repeated setup; concurrency cancels obsolete quality runs.
+
+## Owner GitHub environment
+
+Settings → Environments → `production` → required reviewers/branch protection where the account plan supports it. Settings → Secrets and variables → Actions/environment:
+
+| Secret | Where to obtain |
+|---|---|
+| `ANDROID_KEYSTORE_B64` | Base64 encoding of securely backed-up upload.jks |
+| `ANDROID_KEYSTORE_PASSWORD` | Keystore password |
+| `ANDROID_KEY_PASSWORD` | Upload key password |
+| `ANDROID_KEY_ALIAS` | Upload key alias |
+| `STUDENT_ANDROID_CONFIG_JSON` / `ADMIN_ANDROID_CONFIG_JSON` | Filled matching ignored public Dart configuration |
+| `STUDENT_WEB_CONFIG_JSON` / `ADMIN_WEB_CONFIG_JSON` | Filled matching ignored public Dart configuration |
+| `STUDENT_GOOGLE_SERVICES_JSON` / `ADMIN_GOOGLE_SERVICES_JSON` | Corresponding Android registration download |
+| `VERCEL_TOKEN` | Owner-scoped Vercel deployment token, do not send in chat |
+| `VERCEL_ORG_ID` | Vercel personal team/account ID |
+| `VERCEL_STUDENT_PROJECT_ID` / `VERCEL_ADMIN_PROJECT_ID` | Two distinct Vercel project IDs |
+
+Never store the Firebase service account in public config. Runtime credentials go directly into Vercel, not into Flutter artifacts. Bootstrap credentials use a separate owner environment. No workflow prints secret JSON; signing is reconstructed with 0600 permissions and removed on success/failure.
+
+Application version is from pubspec; build number is github.run_number. Signed student APK and AAB are separate release assets, plus SHA256SUMS, Latest explicitly set. Admin APK/AAB are copied to release assets **only when GitHub reports the repository is private**. For the current public repository they are built then discarded. There is no admin ZIP release. GitHub Actions' own internal artifact ZIP format is not used to distribute these binaries.
+
+## Two Vercel projects
+
+1. Confirm your use qualifies as personal/noncommercial Hobby use. Free access alone does not automatically prove eligibility. If uncertain, ask Vercel support; do not upgrade or bypass the requirement.
+2. Create two independent personal Vercel projects without duplicate Git auto-deploy hooks. Choose a student name (desired `openbyteacademy`, availability not checked) and a separate admin name. Do not present an unassigned domain as deployed.
+3. Use the server variables from FIREBASE_SETUP.md in each project. Keep preview deployments protected; do not expose admin test endpoints publicly. Security must come from Firebase authorization even if hosting access protection is available.
+4. Build each Flutter web output, then run `node scripts/prepare-web.mjs student` or `admin` before the next build overwrites build/web. It stages static files inside `dist/<product>/public/`, while API/server source remains outside the static output. Two isolated configs/workers are generated, not shared build output with a runtime switch.
+5. The deployment helper uses a pinned Vercel CLI and explicit project IDs. Run only after the owner gate. The full staged source is deployed so Node functions can import server modules; do not deploy build/web alone and then claim the API exists.
+6. Test `/`, deep SPA routes, `/verify/<opaqueId>`, `/api/verify`, POST `/api/platform`, secure headers, CSP/Firebase popup/App Check compatibility, FCM worker, and static file exposure. Confirm `/server/lib/firebase.mjs`, `.env` and package source are not publicly served. No Firebase credentials may be returned.
+
+Vercel Node function request/response limit is 4.5MB in the checked documentation. The application uses a smaller <=1.4MB JSON request ceiling and ZIP <=1MB. Max function duration is configured to 30s, below the documented Hobby maximum. Account/client/provider behavior still needs real smoke tests; quota limits are not a promise of deployment eligibility. Course imports larger than conservative limits are rejected, not stored in a paid bucket.
+
+CSP is intentionally restrictive and must be tested with actual Firebase authorized domains and reCAPTCHA before production. CanvasKit is bundled locally (`--no-web-resources-cdn`), no runtime Python origin has been authorized, and no Python runtime is currently enabled. FCM worker caches only Firebase push code, no courses. Flutter's default release does not implement offline course mode. Redeploys replace config and workers; test stale-tab and worker update behavior before enabling.
+
+## Rollback
+
+Content rollback: owner previews a previous immutable version, then confirms publishing that version. This atomically switches the catalog pointer and keeps learning records. Code rollback: Vercel dashboard → previous **verified** deployment → promote/rollback each corresponding project; restore matching API/config versions together. Disable `PLATFORM_ENABLED`, `HOSTING_VERIFIED`, and `PHASE2_READY` first if an incident affects auth or data integrity. Do not loosen Firestore rules to restore access. Review audit metadata, revoke compromised owner binding/refresh sessions, rotate server key if needed, and verify denied-access tests again. GitHub Latest can be moved to the last verified signed release manually; never re-label unverified builds as production-ready.

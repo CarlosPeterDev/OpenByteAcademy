@@ -1,0 +1,27 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signed() { return request.auth != null && request.auth.token.email_verified == true && request.auth.token.firebase.sign_in_provider == 'google.com'; }
+    function owner() { return signed() && request.auth.token.admin == true && get(/databases/$(database)/documents/config/owner).data.enabled == true && get(/databases/$(database)/documents/config/owner).data.uid == request.auth.uid && get(/databases/$(database)/documents/config/owner).data.epoch == request.auth.token.adminEpoch; }
+    function self(uid) { return signed() && request.auth.uid == uid; }
+    function visible(course, version) { return get(/databases/$(database)/documents/catalog/$(course)).data.publishedVersion == version; }
+    function tester(course, version) { return signed() && get(/databases/$(database)/documents/testerGrants/$(request.auth.uid)/versions/$(course + '_' + version)).data.expiresAt > request.time; }
+    match /catalog/{course} { allow get: if true; allow list: if request.query.limit <= 20; }
+    match /courses/{course} { allow read: if owner();
+      match /versions/{version} { allow get: if owner() || visible(course,version) || tester(course,version); allow list: if owner() && request.query.limit <= 20;
+        match /lessons/{lesson} { allow get: if owner() || visible(course,version) || tester(course,version); allow list: if request.query.limit <= 20 && (owner() || visible(course,version) || tester(course,version)); }
+      }
+    }
+    match /users/{uid} { allow get: if self(uid) || owner();
+      match /{collection}/{document} { allow read: if (self(uid) && collection in ['progress','bookmarks','certificates','devices','preferences','notifications']) || owner(); }
+    }
+    match /ratings/{course}/users/{uid} { allow get: if self(uid) || owner(); }
+    match /feedback/{document} { allow read: if owner(); }
+    match /audit/{document} { allow read: if owner() && request.query.limit <= 20; }
+    match /announcements/{document} { allow get: if resource.data.public == true; allow list: if request.query.limit <= 20 && resource.data.public == true; }
+    // All mutations go through authenticated, validating trusted endpoints.
+    // Answer keys, exam attempts, raw tokens, email lookups, owner binding,
+    // counters, idempotency records and certificate identities are server-only.
+    match /{document=**} { allow read, write: if false; }
+  }
+}

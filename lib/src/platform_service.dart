@@ -1,0 +1,258 @@
+import 'dart:async';
+import 'dart:convert';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_app_check/firebase_app_check.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/foundation.dart';
+import 'package:google_sign_in/google_sign_in.dart';
+import 'package:http/http.dart' as http;
+import 'package:uuid/uuid.dart';
+
+class PlatformService extends ChangeNotifier {
+  bool ready = false;
+  bool owner = false;
+  bool busy = false;
+  bool _pushOptedIn = false;
+  StreamSubscription<String>? _refresh;
+  String? error;
+  User? get user => ready ? FirebaseAuth.instance.currentUser : null;
+  static const apiOrigin = String.fromEnvironment('API_ORIGIN');
+  static const configured = bool.fromEnvironment('FIREBASE_CONFIGURED');
+  final bool admin;
+  PlatformService({required this.admin});
+  Future<void> initialize() async {
+    if (!configured) return;
+    try {
+      await Firebase.initializeApp(
+        options: const FirebaseOptions(
+          apiKey: String.fromEnvironment('FIREBASE_API_KEY'),
+          appId: String.fromEnvironment('FIREBASE_APP_ID'),
+          messagingSenderId: String.fromEnvironment(
+            'FIREBASE_MESSAGING_SENDER_ID',
+          ),
+          projectId: String.fromEnvironment('FIREBASE_PROJECT_ID'),
+          authDomain: String.fromEnvironment('FIREBASE_AUTH_DOMAIN'),
+        ),
+      );
+      // No Firestore disk persistence, including public course content.
+      FirebaseFirestore.instance.settings = const Settings(
+        persistenceEnabled: false,
+      );
+      await FirebaseAppCheck.instance.activate(
+        providerWeb: ReCaptchaV3Provider(
+          const String.fromEnvironment('APP_CHECK_SITE_KEY'),
+        ),
+        providerAndroid: const AndroidPlayIntegrityProvider(),
+      );
+      if (kIsWeb) {
+        await FirebaseAuth.instance.setPersistence(Persistence.SESSION);
+      }
+      ready = true;
+      await FirebaseMessaging.instance.setAutoInitEnabled(false);
+      _refresh = FirebaseMessaging.instance.onTokenRefresh.listen((
+        token,
+      ) async {
+        if (_pushOptedIn && user != null) {
+          try {
+            await call('device', {'token': token, 'enabled': true});
+          } catch (_) {
+            error = 'Notification registration needs retry.';
+            notifyListeners();
+          }
+        }
+      });
+      if (user != null) await refreshIdentity();
+    } catch (_) {
+      error = 'Connection setup is incomplete. Please try again later.';
+    }
+    notifyListeners();
+  }
+
+  Future<void> refreshIdentity() async {
+    owner = false;
+    if (user == null) return;
+    try {
+      if (admin) {
+        await call('adminSummary', {});
+        owner = true;
+      } else {
+        await call('profile', {});
+      }
+    } catch (_) {
+      owner = false;
+      if (admin) {
+        error = 'Access denied. This account is not the provisioned owner.';
+      }
+    }
+  }
+
+  Future<void> signIn() async {
+    if (!ready) {
+      error = 'Google sign-in will be available after Firebase setup.';
+      notifyListeners();
+      return;
+    }
+    busy = true;
+    error = null;
+    notifyListeners();
+    try {
+      if (kIsWeb) {
+        await FirebaseAuth.instance.signInWithPopup(GoogleAuthProvider());
+      } else {
+        await GoogleSignIn.instance.initialize(
+          serverClientId: const String.fromEnvironment('GOOGLE_WEB_CLIENT_ID'),
+        );
+        final account = await GoogleSignIn.instance.authenticate();
+        final token = account.authentication.idToken;
+        await FirebaseAuth.instance.signInWithCredential(
+          GoogleAuthProvider.credential(idToken: token),
+        );
+      }
+      await refreshIdentity();
+    } catch (_) {
+      error = 'Sign-in could not be completed. Please try again.';
+    }
+    busy = false;
+    notifyListeners();
+  }
+
+  Future<void> signOut() async {
+    if (_pushOptedIn) {
+      try {
+        await notifications(false);
+      } catch (_) {
+        await FirebaseMessaging.instance.deleteToken();
+      }
+    }
+    _pushOptedIn = false;
+    if (ready) await FirebaseAuth.instance.signOut();
+    owner = false;
+    error = null;
+    notifyListeners();
+  }
+
+  Future<Map<String, dynamic>> call(
+    String operation,
+    Map<String, dynamic> data, {
+    String? requestId,
+  }) async {
+    if (!ready || user == null || apiOrigin.isEmpty) {
+      throw StateError('Sign in and complete setup first.');
+    }
+    final uri = Uri.parse(apiOrigin);
+    if (uri.scheme != 'https' || uri.path.isNotEmpty && uri.path != '/') {
+      throw StateError('HTTPS API origin required.');
+    }
+    final token = await user!.getIdToken();
+    final check = await FirebaseAppCheck.instance.getToken();
+    final response = await http
+        .post(
+          uri.resolve('/api/platform'),
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer $token',
+            'X-Firebase-AppCheck': check ?? '',
+          },
+          body: jsonEncode({
+            'operation': operation,
+            'data': data,
+            'requestId': requestId ?? const Uuid().v4(),
+          }),
+        )
+        .timeout(const Duration(seconds: 30));
+    final result = Map<String, dynamic>.from(jsonDecode(response.body) as Map);
+    if (response.statusCode != 200) {
+      throw StateError(result['error'] as String? ?? 'Request failed');
+    }
+    return result;
+  }
+
+  Future<List<Map<String, dynamic>>> catalog({String? after}) async {
+    if (!ready) return [];
+    Query<Map<String, dynamic>> q = FirebaseFirestore.instance
+        .collection('catalog')
+        .orderBy(FieldPath.documentId)
+        .limit(20);
+    if (after != null) q = q.startAfter([after]);
+    final result = await q.get(const GetOptions(source: Source.server));
+    return result.docs.map((d) => {'id': d.id, ...d.data()}).toList();
+  }
+
+  Future<Map<String, dynamic>> version(String course, String version) async {
+    final result = await FirebaseFirestore.instance
+        .doc('courses/$course/versions/$version')
+        .get(const GetOptions(source: Source.server));
+    if (!result.exists) throw StateError('Course version not available.');
+    return result.data()!;
+  }
+
+  Future<Map<String, dynamic>> lesson(
+    String course,
+    String version,
+    String lesson,
+  ) async {
+    final result = await FirebaseFirestore.instance
+        .doc('courses/$course/versions/$version/lessons/$lesson')
+        .get(const GetOptions(source: Source.server));
+    if (!result.exists) throw StateError('Lesson not available.');
+    return result.data()!;
+  }
+
+  Future<Map<String, dynamic>> course(String id) async {
+    final d = await FirebaseFirestore.instance
+        .doc('catalog/$id')
+        .get(const GetOptions(source: Source.server));
+    if (!d.exists) throw StateError('Course is no longer published.');
+    return {'id': d.id, ...d.data()!};
+  }
+
+  Future<List<Map<String, dynamic>>> announcements() async {
+    if (!ready) return [];
+    final r = await FirebaseFirestore.instance
+        .collection('announcements')
+        .where('public', isEqualTo: true)
+        .limit(20)
+        .get(const GetOptions(source: Source.server));
+    return r.docs.map((d) => {'id': d.id, ...d.data()}).toList();
+  }
+
+  Future<List<Map<String, dynamic>>> personal(String collection) async {
+    if (user == null) return [];
+    final result = await FirebaseFirestore.instance
+        .collection('users/${user!.uid}/$collection')
+        .limit(20)
+        .get(const GetOptions(source: Source.server));
+    return result.docs.map((d) => {'id': d.id, ...d.data()}).toList();
+  }
+
+  @override
+  void dispose() {
+    _refresh?.cancel();
+    super.dispose();
+  }
+
+  Future<void> notifications(bool enable) async {
+    if (user == null) throw StateError('Sign in to manage notifications.');
+    final messaging = FirebaseMessaging.instance;
+    if (enable) {
+      final permission = await messaging.requestPermission();
+      if (permission.authorizationStatus != AuthorizationStatus.authorized) {
+        throw StateError('Notification permission was not granted.');
+      }
+    }
+    if (enable) await messaging.setAutoInitEnabled(true);
+    final token = await messaging.getToken(
+      vapidKey: kIsWeb ? const String.fromEnvironment('FCM_VAPID_KEY') : null,
+    );
+    if (token != null) {
+      await call('device', {'token': token, 'enabled': enable});
+    }
+    _pushOptedIn = enable;
+    if (!enable) {
+      await messaging.deleteToken();
+      await messaging.setAutoInitEnabled(false);
+    }
+  }
+}
