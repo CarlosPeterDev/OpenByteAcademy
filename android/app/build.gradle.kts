@@ -6,9 +6,15 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
-val signingProperties = Properties()
-val signingFile = rootProject.file("key.properties")
-if (signingFile.exists()) signingProperties.load(FileInputStream(signingFile))
+// Independent owner signing keys; no shared-key or debug release fallback.
+val ownerSigning = listOf("student", "admin").mapNotNull { product ->
+    val propertiesFile = rootProject.file("$product-key.properties")
+    if (!propertiesFile.exists()) null else {
+        val properties = Properties()
+        FileInputStream(propertiesFile).use { properties.load(it) }
+        product to properties
+    }
+}.toMap()
 
 if (file("src/student/google-services.json").exists() && file("src/admin/google-services.json").exists()) apply(plugin = "com.google.gms.google-services")
 
@@ -52,16 +58,18 @@ android {
         }
     }
     signingConfigs {
-        if (signingFile.exists()) create("ownerRelease") {
-            keyAlias = signingProperties.getProperty("keyAlias")
-            keyPassword = signingProperties.getProperty("keyPassword")
-            storeFile = file(signingProperties.getProperty("storeFile"))
-            storePassword = signingProperties.getProperty("storePassword")
+        ownerSigning.forEach { (product, properties) ->
+            create("${product}OwnerRelease") {
+                keyAlias = properties.getProperty("keyAlias")
+                keyPassword = properties.getProperty("keyPassword")
+                storeFile = file(properties.getProperty("storeFile"))
+                storePassword = properties.getProperty("storePassword")
+            }
         }
     }
-    buildTypes {
-        release {
-            if (signingFile.exists()) signingConfig = signingConfigs.getByName("ownerRelease")
+    productFlavors {
+        ownerSigning.keys.forEach { product ->
+            getByName(product).signingConfig = signingConfigs.getByName("${product}OwnerRelease")
         }
     }
 }

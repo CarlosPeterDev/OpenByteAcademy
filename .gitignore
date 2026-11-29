@@ -57,6 +57,7 @@ config/*.json
 *.jks
 *.keystore
 android/key.properties
+android/*-key.properties
 android/app/src/*/google-services.json
 *-debug.log
 firebase-debug.log

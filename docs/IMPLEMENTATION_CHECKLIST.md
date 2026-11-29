@@ -49,6 +49,16 @@ Updated 2026-11-29. **Phase 1 is not complete. Phase 2 and real courses remain b
 
 ## Handoff boundary
 
+### Firebase integration follow-up (2026-11-29)
+
+- Owner reports Firestore rules/index deployment completed and Google sign-in provider enabled. Actual cloud requests were not independently exercised here.
+- Uploaded SDK JSON was inspected: both downloads are byte-identical and each contains both expected Android package/app entries. Project `openbyteacademy`, number `1071103458073`; both Android OAuth SHA-1 values match the owner-provided signing certificates, and both reference the same supplied public Google Web Client ID. This validates config, not successful sign-in or release signing.
+- Owner screenshot shows both Android App Check registrations using Play Integrity; provider acceptance on real installations and enforcement are unverified. Web registrations still pending. A public VAPID key was provided; actual message delivery is untested.
+- Created two Vercel project records, verified assigned hostnames, and set disabled backend gates/exact origins. Neither project has an app deployment. See `docs/DEPLOYMENT.md` for IDs and remaining owner setup.
+- Added validated SDK-to-Dart configuration import with disabled-by-default output. Actual Android configs are generated locally in ignored paths. Actual web SDK objects and public reCAPTCHA keys remain missing; do not substitute Android API keys/app IDs or enable the client flag prematurely.
+- Corrected the shared signing pipeline to consume independent student/admin keys and secrets; added fail-closed checks for project/package mismatch, incomplete App Check configuration, duplicate web registrations, shared signing material and safe password property encoding. No owner private key has been supplied to this environment.
+- Follow-up local validation: 21 Node tests, 18 emulator tests and source-pattern scan passed. High/critical audit gate passed; 13 moderate development-tool transitive findings remain. No Firebase production smoke test, signed Android build or web deployment is claimed. Gradle/Flutter CI verification for this follow-up must be recorded after push.
+
 Complete the remaining Phase 1 implementation gates above before calling Phase 1 done. Firebase setup instructions are delivered now for review, but setup completion alone does not authorize Phase 2. Do not generate any real courses. Phase 3 requires a separate owner source selection/approval and manual ZIP import/publication.
 
 ## CI review evidence

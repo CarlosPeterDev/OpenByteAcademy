@@ -30,10 +30,10 @@ Settings → Environments → `production` → required reviewers/branch protect
 
 | Secret | Where to obtain |
 |---|---|
-| `ANDROID_KEYSTORE_B64` | Base64 encoding of securely backed-up upload.jks |
-| `ANDROID_KEYSTORE_PASSWORD` | Keystore password |
-| `ANDROID_KEY_PASSWORD` | Upload key password |
-| `ANDROID_KEY_ALIAS` | Upload key alias |
+| `STUDENT_ANDROID_KEYSTORE_B64` / `ADMIN_ANDROID_KEYSTORE_B64` | Base64 encoding of each product's separately backed-up upload keystore |
+| `STUDENT_ANDROID_KEYSTORE_PASSWORD` / `ADMIN_ANDROID_KEYSTORE_PASSWORD` | Corresponding keystore password |
+| `STUDENT_ANDROID_KEY_PASSWORD` / `ADMIN_ANDROID_KEY_PASSWORD` | Corresponding upload key password |
+| `STUDENT_ANDROID_KEY_ALIAS` / `ADMIN_ANDROID_KEY_ALIAS` | Corresponding upload key alias (owner uses `upload`) |
 | `STUDENT_ANDROID_CONFIG_JSON` / `ADMIN_ANDROID_CONFIG_JSON` | Filled matching ignored public Dart configuration |
 | `STUDENT_WEB_CONFIG_JSON` / `ADMIN_WEB_CONFIG_JSON` | Filled matching ignored public Dart configuration |
 | `STUDENT_GOOGLE_SERVICES_JSON` / `ADMIN_GOOGLE_SERVICES_JSON` | Corresponding Android registration download |
@@ -43,12 +43,27 @@ Settings → Environments → `production` → required reviewers/branch protect
 
 Never store the Firebase service account in public config. Runtime credentials go directly into Vercel, not into Flutter artifacts. Bootstrap credentials use a separate owner environment. No workflow prints secret JSON; signing is reconstructed with 0600 permissions and removed on success/failure.
 
+The student and admin use distinct keystores. `restore-ci-config.mjs` validates all inputs before restoring `android/student-upload.jks`, `android/admin-upload.jks` and the corresponding `android/<product>-key.properties`. Gradle assigns the matching signing configuration per flavor; it does not fall back to the old shared `android/key.properties`. Missing secrets, duplicate keystores or a mismatched Android SDK configuration fail the configured release. Do not upload either keystore or its password to chat. Java properties preserve escaped whitespace and Unicode passwords.
+
 Application version is from pubspec; build number is github.run_number. Signed student APK and AAB are separate release assets, plus SHA256SUMS, Latest explicitly set. Admin APK/AAB are copied to release assets **only when GitHub reports the repository is private**. For the current public repository, the release workflow is blocked before restoring credentials. Quality CI builds then discards admin outputs. There is no admin ZIP release. GitHub Actions' own internal artifact ZIP format is not used to distribute these binaries.
 
 ## Two Vercel projects
 
+### Assigned project records (2026-11-29)
+
+| Product | Project ID | Assigned hostname |
+|---|---|---|
+| Student | `prj_KsQHE765Fo53JGK036eDj7Vlig2v` | `openbyteacademy.vercel.app` |
+| Admin | `prj_3IokL0w9QqamvmWhOaAd7heRq8Yt` | `openbyteacademy-admin.vercel.app` |
+
+Vercel verified both hostname assignments. Neither project has a deployment; these are not live application URLs. Team ID: `team_LkHqHcxkcj9dEqxWDwwlAvAq`. Projects have no Git auto-deployment connection, use Node 24, and retain default preview protection. The account API did not expose the team's billing plan, so Hobby eligibility is not independently verified. No plan upgrade/trial or paid add-on was requested.
+
+Both environments carry `PLATFORM_ENABLED=false`, `APP_CHECK_REQUIRED=true`, the real `FIREBASE_PROJECT_ID`, their own `ALLOWED_ORIGINS`, and the student's `CERTIFICATE_VERIFY_ORIGIN`. Privileged Firebase credentials and app allowlists are still missing. Public client SDK files alone do not configure the trusted backend.
+
+Use the assigned hostnames in Firebase Auth's authorized-domain list and the corresponding web reCAPTCHA v3 registrations. Register each web app in Firebase App Check with its own provider secret directly in the Console; only public site keys belong in client files. Keep enforcement staged until all legitimate products have passed tests, and never launch with required enforcement unfinished.
+
 1. Confirm your use qualifies as personal/noncommercial Hobby use. Free access alone does not automatically prove eligibility. If uncertain, ask Vercel support; do not upgrade or bypass the requirement.
-2. Create two independent personal Vercel projects without duplicate Git auto-deploy hooks. Choose a student name (desired `openbyteacademy`, availability not checked) and a separate admin name. Do not present an unassigned domain as deployed.
+2. Reuse the two assigned projects above; do not create duplicates or connect Git auto-deploy hooks. Do not present an assigned domain as a deployed application.
 3. Use the server variables from FIREBASE_SETUP.md in each project. Keep preview deployments protected; do not expose admin test endpoints publicly. Security must come from Firebase authorization even if hosting access protection is available.
 4. Build each Flutter web output, then run `node scripts/prepare-web.mjs student` or `admin` before the next build overwrites build/web. It stages static files inside `dist/<product>/public/`, while API/server source remains outside the static output. Two isolated configs/workers are generated, not shared build output with a runtime switch.
 5. The deployment helper uses a pinned Vercel CLI and explicit project IDs. Run only after the owner gate. The full staged source is deployed so Node functions can import server modules; do not deploy build/web alone and then claim the API exists.

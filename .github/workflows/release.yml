@@ -51,10 +51,14 @@ jobs:
           flutter test
       - name: Restore owner-provided signing and public configuration
         env:
-          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          STUDENT_KEYSTORE_B64: ${{ secrets.STUDENT_ANDROID_KEYSTORE_B64 }}
+          STUDENT_KEYSTORE_PASSWORD: ${{ secrets.STUDENT_ANDROID_KEYSTORE_PASSWORD }}
+          STUDENT_KEY_PASSWORD: ${{ secrets.STUDENT_ANDROID_KEY_PASSWORD }}
+          STUDENT_KEY_ALIAS: ${{ secrets.STUDENT_ANDROID_KEY_ALIAS }}
+          ADMIN_KEYSTORE_B64: ${{ secrets.ADMIN_ANDROID_KEYSTORE_B64 }}
+          ADMIN_KEYSTORE_PASSWORD: ${{ secrets.ADMIN_ANDROID_KEYSTORE_PASSWORD }}
+          ADMIN_KEY_PASSWORD: ${{ secrets.ADMIN_ANDROID_KEY_PASSWORD }}
+          ADMIN_KEY_ALIAS: ${{ secrets.ADMIN_ANDROID_KEY_ALIAS }}
           STUDENT_ANDROID: ${{ secrets.STUDENT_ANDROID_CONFIG_JSON }}
           ADMIN_ANDROID: ${{ secrets.ADMIN_ANDROID_CONFIG_JSON }}
           STUDENT_WEB: ${{ secrets.STUDENT_WEB_CONFIG_JSON }}
@@ -99,4 +103,4 @@ jobs:
           gh release create "v0.1.${{ github.run_number }}" *.apk *.aab SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --latest --title "OpenByteAcademy 0.1.${{ github.run_number }}" --notes "Signed builds from $GITHUB_SHA. Version 0.1.0, build ${{ github.run_number }}. No course content bundled. Admin assets are omitted when the repository is public."
       - name: Remove signing material
         if: always()
-        run: rm -f android/upload.jks android/key.properties
+        run: rm -f android/student-upload.jks android/admin-upload.jks android/student-key.properties android/admin-key.properties

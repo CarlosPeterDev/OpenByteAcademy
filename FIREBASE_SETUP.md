@@ -30,11 +30,13 @@ Configuration identifiers/API keys from Firebase client configuration are public
 Generate a Play **upload** keystore in a trusted environment, not on a shared device:
 
 ```sh
-keytool -genkeypair -v -keystore upload.jks -alias upload -keyalg RSA -keysize 2048 -validity 10000
-keytool -list -v -keystore upload.jks -alias upload
+keytool -genkeypair -v -keystore student-upload.jks -alias upload -keyalg RSA -keysize 2048 -validity 10000
+keytool -list -v -keystore student-upload.jks -alias upload
+keytool -genkeypair -v -keystore admin-upload.jks -alias upload -keyalg RSA -keysize 2048 -validity 10000
+keytool -list -v -keystore admin-upload.jks -alias upload
 ```
 
-Enter passwords interactively. Back up the keystore, alias and passwords securely, separately. Add SHA-1 **and** SHA-256 to both Firebase Android app registrations for any signing key that builds that product. For Play App Signing, add the **app signing certificate** fingerprints from Play Console → App integrity as well as the upload certificate. For debug testing only, use fingerprints from the debug keystore. Re-download google-services.json after OAuth/fingerprint changes. Keep student/admin application IDs matched to their corresponding configuration.
+Enter passwords interactively. Back up each product's distinct keystore, alias and passwords securely. Add SHA-1 **and** SHA-256 to the corresponding Firebase Android registration for each signing key that actually builds that product; do not add the admin key to the student registration or vice versa. For Play App Signing, add that product's **app signing certificate** fingerprints from Play Console → App integrity as well as the upload certificate. For debug testing only, use fingerprints from the debug keystore. Re-download google-services.json after OAuth/fingerprint changes. Keep student/admin application IDs matched to their corresponding configuration. See the separate signing secret names in `docs/DEPLOYMENT.md`.
 
 Project Google OAuth web client ID (ends `.apps.googleusercontent.com`) is the public `GOOGLE_WEB_CLIENT_ID` for Android Google sign-in. Do not use a client secret. The Flutter app uses Firebase's Google popup provider on web.
 
@@ -50,6 +52,18 @@ Copy `config/student.example.json` to each of these **ignored** files:
 Fill the corresponding app's `FIREBASE_API_KEY`, `FIREBASE_APP_ID`, `FIREBASE_PROJECT_ID`, `FIREBASE_MESSAGING_SENDER_ID`, and web `FIREBASE_AUTH_DOMAIN`. Set `API_ORIGIN` to **that product's exact HTTPS host**, without a path. Each Vercel project serves the same trusted API; this keeps web requests same-origin. Add `APP_CHECK_SITE_KEY`, Android `GOOGLE_WEB_CLIENT_ID` and web `FCM_VAPID_KEY`. Set `FIREBASE_CONFIGURED` to true only after all relevant values are present. No admin email, UID binding, service-account JSON or private key goes into these files.
 
 This implementation initializes Firebase from dart-defines rather than generated Dart classes. If you use FlutterFire CLI, its generated `FirebaseOptions` values map directly to these fields. It is optional, not an extra Firebase project:
+
+### Import downloaded SDK configuration without manual JSON editing
+
+`scripts/firebase-config.mjs` selects Android clients by package name, checks project/sender/app identities, and maps actual SDK fields into ignored Dart configuration. A Firebase download may contain **both** Android client entries; this is supported and each build selects its matching package. It never infers a web app ID/API key from Android configuration. Export each actual web SDK object as JSON from Project settings, or save the output of `firebase apps:sdkconfig WEB APP_ID --project PROJECT_ID --json`.
+
+```sh
+node scripts/firebase-config.mjs --project YOUR_PROJECT_ID --services /private/path/google-services.json --student-web /private/path/student-web-sdk.json --admin-web /private/path/admin-web-sdk.json --student-origin https://YOUR_STUDENT_HOST --admin-origin https://YOUR_ADMIN_HOST --student-site-key YOUR_PUBLIC_STUDENT_SITE_KEY --admin-site-key YOUR_PUBLIC_ADMIN_SITE_KEY --vapid-key YOUR_PUBLIC_VAPID_KEY
+```
+
+All parameters here are public client data or local paths, not private keys/passwords. Omit web files while they are unavailable to generate only the two Android configurations; existing web files are not overwritten in that case. The command validates all inputs before writing and keeps `FIREBASE_CONFIGURED=false` by default. Only after configuration/testing is approved, append `--enable`; incomplete inputs are rejected. This client switch does not enable the server or satisfy the Phase 1/2 gates. Server credentials never enter these JSON files.
+
+### Optional FlutterFire CLI
 
 ```sh
 dart pub global activate flutterfire_cli
@@ -134,7 +148,7 @@ Test opt-in, opt-out, foreground/background messages, Android notification permi
 
 ## 8. Vercel and GitHub setup
 
-See `docs/DEPLOYMENT.md` for exact projects, GitHub Secrets and signing. Desired student name `openbyteacademy.vercel.app` is **unverified**, not a deployed URL. Hobby is for personal/noncommercial use only: the owner must confirm actual use qualifies. If it does not qualify, report the hosting blocker; do not enable a paid plan or evade terms.
+See `docs/DEPLOYMENT.md` for exact projects, GitHub Secrets and signing. Student `openbyteacademy.vercel.app` and admin `openbyteacademy-admin.vercel.app` are assigned and verified by Vercel; neither has an application deployment yet. Hobby is for personal/noncommercial use only: the owner must confirm actual use qualifies. If it does not qualify, report the hosting blocker; do not enable a paid plan or evade terms.
 
 Stay on Phase 1. Configure Firebase privately and report only nonsecret readiness details. Phase 2 requires owner confirmation **and** resolution of Phase 1 security/runtime/build blockers. Never set `PHASE2_READY` merely because a Firebase project exists. No automatic course generation/publication.
 
