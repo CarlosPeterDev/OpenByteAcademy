@@ -136,8 +136,14 @@
       "label": "Match pairs in order",
       "data": {
         "items": [
-          "A = 1",
-          "B = 2"
+          {
+            "left": "A",
+            "right": "1"
+          },
+          {
+            "left": "B",
+            "right": "2"
+          }
         ]
       }
     },

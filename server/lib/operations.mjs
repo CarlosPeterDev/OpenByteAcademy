@@ -48,9 +48,9 @@ export async function operate(op,b,{db,auth,messaging},uid,{emulator=false,reque
     const cr=db.doc(`catalog/${b.courseId}`);
     await db.runTransaction(async t=>{
       if(op==='publish'){
-        if(!id(b.versionId))fail(400,'INVALID_VERSION');const vr=db.doc(`courses/${b.courseId}/versions/${b.versionId}`);const v=(await t.get(vr)).data();
+        if(!id(b.versionId))fail(400,'INVALID_VERSION');const vr=db.doc(`courses/${b.courseId}/versions/${b.versionId}`);const [versionSnapshot,ratingSnapshot]=await Promise.all([t.get(vr),t.get(db.doc(`ratingStats/${b.courseId}`))]);const v=versionSnapshot.data();
         if(!v?.complete||v.synthetic&&!emulator)fail(409,'INCOMPLETE_VERSION');
-        const {title,summary,scope,language}=v;t.set(cr,{title,summary,scope,language,publishedVersion:b.versionId,updatedAt:stamp()},{merge:true});
+        const {title,summary,scope,language}=v;t.set(cr,{title,summary,scope,language,ratingSum:ratingSnapshot.data()?.ratingSum??0,ratingCount:ratingSnapshot.data()?.ratingCount??0,publishedVersion:b.versionId,updatedAt:stamp()},{merge:true});t.set(db.doc(`courses/${b.courseId}`),{archived:false},{merge:true});
       }else{t.delete(cr);if(op==='archive')t.set(db.doc(`courses/${b.courseId}`),{archived:true,updatedAt:stamp()},{merge:true});}
       t.create(db.collection('audit').doc(),{uid,action:op,courseId:b.courseId,at:stamp()});
     });return {status:op};
@@ -86,7 +86,7 @@ export async function operate(op,b,{db,auth,messaging},uid,{emulator=false,reque
   if(op==='rating'){
     exact(b,['courseId','value']);if(!id(b.courseId)||!Number.isInteger(b.value)||b.value<1||b.value>5)fail(400,'INVALID_RATING');
     if(!(await db.doc(`catalog/${b.courseId}`).get()).exists)fail(404,'COURSE_NOT_FOUND');
-    await db.runTransaction(async t=>{const ref=db.doc(`ratings/${b.courseId}/users/${uid}`);const catalog=db.doc(`catalog/${b.courseId}`);const [prev,c]=await Promise.all([t.get(ref),t.get(catalog)]);if(!c.exists)fail(404,'COURSE_NOT_FOUND');const sum=(c.data().ratingSum??0)-(prev.data()?.value??0)+b.value;const count=(c.data().ratingCount??0)+(prev.exists?0:1);t.set(ref,{uid,value:b.value,at:stamp()});t.update(catalog,{ratingSum:sum,ratingCount:count});});return {value:b.value};
+    await db.runTransaction(async t=>{const ref=db.doc(`ratings/${b.courseId}/users/${uid}`);const catalog=db.doc(`catalog/${b.courseId}`);const stats=db.doc(`ratingStats/${b.courseId}`);const [prev,c,summary]=await Promise.all([t.get(ref),t.get(catalog),t.get(stats)]);if(!c.exists)fail(404,'COURSE_NOT_FOUND');const sum=(summary.data()?.ratingSum??0)-(prev.data()?.value??0)+b.value;const count=(summary.data()?.ratingCount??0)+(prev.exists?0:1);t.set(ref,{uid,value:b.value,at:stamp()});t.set(stats,{ratingSum:sum,ratingCount:count});t.update(catalog,{ratingSum:sum,ratingCount:count});});return {value:b.value};
   }
   if(op==='feedback'){
     exact(b,['message','courseId']);const message=text(b.message,2000);if(b.courseId!==null&&!id(b.courseId))fail(400,'INVALID_ID');

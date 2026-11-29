@@ -561,9 +561,24 @@
                     "maxItems": 20,
                     "minItems": 1,
                     "items": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 300
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "left",
+                        "right"
+                      ],
+                      "properties": {
+                        "left": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 300
+                        },
+                        "right": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 300
+                        }
+                      }
                     }
                   }
                 }

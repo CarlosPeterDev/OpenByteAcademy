@@ -29,9 +29,13 @@ export function validateBlock(block) {
       const ids=new Set(); for(const n of d.nodes){exact(n,['id','label']); if(!id(n.id)||ids.has(n.id))fail(400,'INVALID_NODE');ids.add(n.id);text(n.label,100);}
       for(const e of d.edges){exact(e,['from','to']);if(!ids.has(e.from)||!ids.has(e.to))fail(400,'INVALID_EDGE');}
     }
-    if (['steps','matching'].includes(block.type)) {
+    if (block.type==='steps') {
       exact(d,['items']); if(!Array.isArray(d.items)||d.items.length>20||!d.items.length)fail(400,'INVALID_ITEMS');
       for(const item of d.items)text(item,300);
+    }
+    if(block.type==='matching') {
+      exact(d,['items']);if(!Array.isArray(d.items)||!d.items.length||d.items.length>20)fail(400,'INVALID_MATCHES');
+      const left=new Set(),right=new Set();for(const p of d.items){exact(p,['left','right']);text(p.left,300);text(p.right,300);if(left.has(p.left)||right.has(p.right))fail(400,'DUPLICATE_MATCH');left.add(p.left);right.add(p.right);}
     }
     if (['quiz','blank'].includes(block.type)) {
       exact(d,['prompt','options','answer','hint']);text(d.prompt,1000);text(d.answer,200);text(d.hint,1000);

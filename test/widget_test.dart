@@ -1,3 +1,5 @@
+import 'dart:convert';
+import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openbyteacademy/src/app.dart';
@@ -74,4 +76,45 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('all declarative block fixtures render without exceptions', (
+    tester,
+  ) async {
+    final fixture =
+        jsonDecode(File('fixtures/valid/lessons/l1.json').readAsStringSync())
+            as Map<String, dynamic>;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: LessonBlocks(fixture['blocks'] as List),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets(
+    'invalid diagram and non-map blocks show deterministic placeholders',
+    (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: LessonBlocks([
+              'invalid',
+              {
+                'id': 'bad',
+                'type': 'geometry',
+                'label': 'Bad data',
+                'data': {'points': []},
+              },
+            ]),
+          ),
+        ),
+      );
+      expect(find.text('This content block is unavailable.'), findsNWidgets(2));
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

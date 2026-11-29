@@ -28,6 +28,19 @@ test('exam answers never leave server and submissions are owned and idempotent',
 test('tester grants do not allow draft progress or exam key reads through API',async()=>{
  await assert.rejects(()=>call('completeLesson',{courseId:'synthetic-only',versionId:'unpublished',lessonId:'l1'}));
 });
+test('rating edits count once and aggregate survives publication changes',async()=>{
+ await call('rating',{courseId:'synthetic-only',value:3});await call('rating',{courseId:'synthetic-only',value:5});
+ const stats=(await db.doc('ratingStats/synthetic-only').get()).data();assert.deepEqual(stats,{ratingSum:5,ratingCount:1});
+ await call('unpublish',{courseId:'synthetic-only',confirmed:true});await call('publish',{courseId:'synthetic-only',versionId:'v1',confirmed:true});
+ assert.equal((await db.doc('catalog/synthetic-only').get()).data().ratingSum,5);
+});
+test('expiry and attempt count are enforced with idempotent starts',async()=>{
+ const a=await call('startExam',{courseId:'synthetic-only'});assert.equal(a.attemptId,attempt.attemptId);
+ const b=await operate('startExam',{courseId:'synthetic-only'},svc,uid,{emulator:true,requestId:'second'});
+ await assert.rejects(()=>operate('startExam',{courseId:'synthetic-only'},svc,uid,{emulator:true,requestId:'third'}));
+ await db.doc(`examAttempts/${b.attemptId}`).update({expiresAt:Date.now()-1000});
+ await assert.rejects(()=>call('submitExam',{attemptId:b.attemptId,answers:['A'],publicName:null}));
+});
 test('unpublish removes catalog atomically and denies further progress',async()=>{
  await call('unpublish',{courseId:'synthetic-only',confirmed:true});assert.equal((await db.doc('catalog/synthetic-only').get()).exists,false);
  await assert.rejects(()=>call('completeLesson',{courseId:'synthetic-only',versionId:'v1',lessonId:'l1'}));

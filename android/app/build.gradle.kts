@@ -37,6 +37,7 @@ android {
         versionName = flutter.versionName
     }
 
+    buildFeatures { resValues = true }
     flavorDimensions += "product"
     productFlavors {
         create("student") {

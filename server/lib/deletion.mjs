@@ -8,7 +8,7 @@ export async function cleanAccount(svc,uid){
   }
   const ratings=await db.collectionGroup('users').where('uid','==',uid).limit(50).get();
   for(const r of ratings.docs){
-    await db.runTransaction(async t=>{const prev=await t.get(r.ref);const course=r.ref.parent.parent?.id;if(!course){t.delete(r.ref);return;}const cat=db.doc(`catalog/${course}`);const c=await t.get(cat);if(c.exists&&prev.exists)t.update(cat,{ratingSum:Math.max(0,(c.data().ratingSum??0)-(prev.data().value??0)),ratingCount:Math.max(0,(c.data().ratingCount??0)-1)});t.delete(r.ref);});
+    await db.runTransaction(async t=>{const prev=await t.get(r.ref);const course=r.ref.parent.parent?.id;if(!course){t.delete(r.ref);return;}const cat=db.doc(`catalog/${course}`);const stats=db.doc(`ratingStats/${course}`);const [c,summary]=await Promise.all([t.get(cat),t.get(stats)]);if(prev.exists){const updated={ratingSum:Math.max(0,(summary.data()?.ratingSum??0)-(prev.data().value??0)),ratingCount:Math.max(0,(summary.data()?.ratingCount??0)-1)};t.set(stats,updated);if(c.exists)t.update(cat,updated);}t.delete(r.ref);});
   }
   if(ratings.size===50)return {status:'pending_owner_cleanup'};
   for(const name of ['progress','bookmarks','certificates','devices','preferences','notifications']){
