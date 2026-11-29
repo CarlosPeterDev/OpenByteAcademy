@@ -14,9 +14,9 @@ test('preview packaging refuses production builds and never copies backend sourc
   execFileSync('git',['-C',root,'-c','user.name=Test','-c','user.email=test@example.invalid','commit','--allow-empty','-m','Synthetic'],{stdio:'ignore'});
   await mkdir(join(root,'build/web'),{recursive:true});
   await writeFile(join(root,'build/web/main.dart.js'),'production build');
-  await assert.rejects(()=>preparePreview('student',root),/without the setup-preview/);
+  await assert.rejects(()=>preparePreview('student',root),/without the account setup/);
   await assert.rejects(()=>preparePreview('../admin',root),/Unknown product/);
-  await writeFile(join(root,'build/web/main.dart.js'),'Setup preview: explore the interface and editor.');
+  await writeFile(join(root,'build/web/main.dart.js'),'Account services are being configured.');
   await writeFile(join(root,'private-server.mjs'),'must not ship');
   const output=await preparePreview('student',root);
   const metadata=JSON.parse(await readFile(join(output,'public/setup-preview.json'),'utf8'));

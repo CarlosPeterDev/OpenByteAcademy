@@ -6,6 +6,7 @@ import 'blocks.dart';
 import 'prompt_creator.dart';
 import 'admin_tools.dart';
 import 'learning_hub.dart';
+import 'python_surface.dart';
 
 Future<void> launch({required bool admin}) async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -207,30 +208,48 @@ class _WorkspaceState extends State<Workspace> {
                   }
                 },
               ),
-              title: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(Icons.code, color: Color(0xff2563eb)),
-                  const SizedBox(width: 10),
-                  Flexible(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'OpenByte',
-                          style: TextStyle(fontWeight: FontWeight.w800),
-                        ),
-                        Text(
-                          service.admin ? 'ACADEMY · ADMIN' : 'ACADEMY',
-                          style: const TextStyle(
-                            fontSize: 10,
-                            letterSpacing: 2,
+              titleSpacing: 0,
+              title: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Semantics(
+                  label: service.admin
+                      ? 'OpenByte Academy Admin'
+                      : 'OpenByte Academy',
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Image.asset(
+                        'assets/brand/openbyte-mark.png',
+                        width: 32,
+                        height: 32,
+                        excludeFromSemantics: true,
+                      ),
+                      const SizedBox(width: 8),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'OpenByte',
+                            style: TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: -.5,
+                            ),
                           ),
-                        ),
-                      ],
-                    ),
+                          Text(
+                            service.admin ? 'ACADEMY · ADMIN' : 'ACADEMY',
+                            style: const TextStyle(
+                              fontSize: 9,
+                              fontWeight: FontWeight.w600,
+                              letterSpacing: 2,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ),
               actions: [
                 IconButton(
@@ -238,19 +257,55 @@ class _WorkspaceState extends State<Workspace> {
                   onPressed: () => select('Courses'),
                   icon: const Icon(Icons.search),
                 ),
-                IconButton(
-                  tooltip: 'Switch theme',
-                  onPressed: widget.onTheme,
-                  icon: const Icon(Icons.brightness_6_outlined),
-                ),
-                IconButton(
-                  tooltip: 'Profile',
-                  onPressed: () => select('Profile'),
-                  icon: const Icon(Icons.account_circle_outlined),
-                ),
+                if (MediaQuery.sizeOf(context).width < 600)
+                  PopupMenuButton<String>(
+                    tooltip: 'More options',
+                    onSelected: (value) {
+                      if (value == 'theme') {
+                        widget.onTheme();
+                      } else {
+                        select('Profile');
+                      }
+                    },
+                    itemBuilder: (_) => const [
+                      PopupMenuItem(
+                        value: 'theme',
+                        child: Text('Switch theme'),
+                      ),
+                      PopupMenuItem(value: 'profile', child: Text('Profile')),
+                    ],
+                  )
+                else ...[
+                  IconButton(
+                    tooltip: 'Switch theme',
+                    onPressed: widget.onTheme,
+                    icon: const Icon(Icons.brightness_6_outlined),
+                  ),
+                  IconButton(
+                    tooltip: 'Profile',
+                    onPressed: () => select('Profile'),
+                    icon: const Icon(Icons.account_circle_outlined),
+                  ),
+                ],
                 const SizedBox(width: 8),
               ],
             ),
+      bottomNavigationBar: service.user == null && !service.admin
+          ? SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
+                child: Text(
+                  'Guest session · Progress is not saved',
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ),
+            )
+          : null,
       body: Row(
         children: [
           if (tablet && !focus)
@@ -268,18 +323,6 @@ class _WorkspaceState extends State<Workspace> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      if (PlatformService.setupPreview)
-                        const Notice(
-                          'Setup preview: explore the interface and editor. Sign-in, saved learning, administration, notifications and Python execution are not enabled. No courses or account data are included.',
-                        ),
-                      if (!service.ready)
-                        const Notice(
-                          'Service setup is pending. The catalog is empty until a course is explicitly published.',
-                        ),
-                      if (service.user == null && !service.admin)
-                        const Notice(
-                          'Guest mode is temporary. Progress, bookmarks, XP, and activity are not saved. Sign in before learning if you want to keep your progress.',
-                        ),
                       if (service.error != null) Notice(service.error!),
                       if (service.admin && !service.owner) ...[
                         const SizedBox(height: 30),
@@ -611,7 +654,7 @@ class _WorkspaceState extends State<Workspace> {
             ),
             const SizedBox(height: 12),
             const Text(
-              'Explore the workspace now. Published courses and account features appear after setup is complete.',
+              'Account services are being configured. You can use the Python playground now; sign-in and saved learning will follow after setup.',
             ),
             const SizedBox(height: 20),
             const ExpansionTile(
@@ -631,7 +674,7 @@ class _WorkspaceState extends State<Workspace> {
                 Padding(
                   padding: EdgeInsets.all(16),
                   child: Text(
-                    'Write Python and standard input, use focus mode for more space, and Reset to clear the editor. Run and Stop stay disabled until secure execution has been verified. No execution output is simulated.',
+                    'Write Python, open Standard input when needed, and choose Run. Stop cancels execution; Reset clears your temporary code. Each run has a fresh Python environment, with a five-second execution limit.',
                   ),
                 ),
               ],
@@ -1277,92 +1320,38 @@ class _CourseScreenState extends State<CourseScreen> {
   );
 }
 
-class Playground extends StatefulWidget {
+class Playground extends StatelessWidget {
   final bool focus;
   final VoidCallback? onFocus;
   final String? themeId;
   const Playground({super.key, this.focus = false, this.onFocus, this.themeId});
   @override
-  State<Playground> createState() => _PlaygroundState();
-}
-
-class _PlaygroundState extends State<Playground> {
-  final source = TextEditingController();
-  final input = TextEditingController();
-  @override
-  void dispose() {
-    source.dispose();
-    input.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) => Card(
-    child: Padding(
-      padding: const EdgeInsets.all(20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              const Expanded(child: Text('main.py · Python playground')),
-              if (widget.onFocus != null)
+    clipBehavior: Clip.antiAlias,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (onFocus != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 4, 0),
+            child: Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    'Python playground',
+                    style: TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                ),
                 IconButton(
                   tooltip: 'Toggle focus mode',
-                  onPressed: widget.onFocus,
-                  icon: const Icon(Icons.fullscreen),
+                  onPressed: onFocus,
+                  icon: Icon(focus ? Icons.fullscreen_exit : Icons.fullscreen),
                 ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          TextField(
-            controller: source,
-            minLines: 10,
-            maxLines: 24,
-            maxLength: 16000,
-            style: TextStyle(
-              fontFamily: 'monospace',
-              fontSize: 15,
-              color: widget.themeId == null ? null : const Color(0xffdbeafe),
-            ),
-            decoration: InputDecoration(
-              filled: widget.themeId != null,
-              fillColor: widget.themeId == 'ocean-editor'
-                  ? const Color(0xff082f49)
-                  : widget.themeId == 'midnight-editor'
-                  ? const Color(0xff1e1635)
-                  : null,
-              labelText: 'Python code',
-              alignLabelWithHint: true,
+              ],
             ),
           ),
-          TextField(
-            controller: input,
-            maxLength: 4000,
-            decoration: const InputDecoration(labelText: 'Standard input'),
-          ),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 12,
-            children: [
-              const FilledButton(onPressed: null, child: Text('Run')),
-              const OutlinedButton(onPressed: null, child: Text('Stop')),
-              TextButton(
-                onPressed: () {
-                  source.clear();
-                  input.clear();
-                },
-                child: const Text('Reset'),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          const Notice(
-            'Python execution is unavailable while secure runtime isolation is being verified for this device. Your code has not been executed.',
-          ),
-          const SelectableText('OUTPUT\nNo execution results.'),
-        ],
-      ),
+        PythonSurface(themeId: themeId),
+      ],
     ),
   );
 }

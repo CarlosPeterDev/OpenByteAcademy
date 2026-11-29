@@ -6,7 +6,7 @@ import { resolve } from 'node:path';
 // Vercel build-time downloader for CI-built PUBLIC web assets only.
 // Deployment-specific URL and SHA256 are public immutable provenance, supplied as env.
 const url=process.env.PREVIEW_BUNDLE_URL,expected=process.env.PREVIEW_BUNDLE_SHA256;
-if(!/^https:\/\/github\.com\/CarlosPeterDev\/OpenByteAcademy\/releases\/download\/preview-\d+\/OpenByteAcademy-(student|admin)-web-preview\.tar\.gz$/.test(url??'')||!/^([a-f0-9]{64})$/.test(expected??''))throw Error('Verified preview bundle required.');
+if(!/^https:\/\/github\.com\/CarlosPeterDev\/OpenByteAcademy\/releases\/download\/preview-\d+\/OpenByteAcademy-(?:(student|admin)-web-preview|python-runtime)\.tar\.gz$/.test(url??'')||!/^([a-f0-9]{64})$/.test(expected??''))throw Error('Verified preview bundle required.');
 const response=await fetch(url,{redirect:'follow'});
 if(!response.ok)throw Error('Could not fetch CI preview bundle.');
 const chunks=[];let size=0;for await(const chunk of response.body){size+=chunk.length;if(size>100000000)throw Error('Preview bundle too large.');chunks.push(chunk);}

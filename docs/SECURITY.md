@@ -1,6 +1,6 @@
 # Security review and residual risks
 
-Security requirements take precedence over feature availability. No claim of 100% security. Production is disabled by default; the Python runner is deliberately unavailable, not simulated.
+Security requirements take precedence over feature availability. No claim of 100% security. Account production services are disabled by default. The Python playground now has a separate-origin WASI implementation; no simulated output. See runtime/README.md for its capabilities and resource boundaries; actual browser/Android evidence remains a release gate.
 
 | Boundary | Threat | Implemented control / remaining gate |
 |---|---|---|
@@ -10,7 +10,7 @@ Security requirements take precedence over feature availability. No claim of 100
 | Trusted API | Admin SDK bypass, origin misuse, forged App Check | per-request independent authorization/validation, allowlisted origins/apps, mandatory App Check, HTTPS client config, no request logging |
 | ZIP import | zip slip, bombs, binary/script upload, duplicates | bounded streamed JSON parsing, path whitelist, limits, semantic validation; contents never executed |
 | Rich rendering | XSS, unsafe embeds, arbitrary diagrams | declarative allowlist, no raw HTML/scripts, no external embeds, links never launched, local chart/geometry drawing, deterministic placeholder |
-| Python | JS escape, token/native/file/network access, hangs, memory exhaustion | **blocked**: no unsafe Web Worker fallback. Need independent origin/opaque sandbox, pinned runtime assets, tiny bridge, real escape/network/storage/native tests on web + Android before enabling |
+| Python | JS escape, token/native/file/network access, hangs, memory exhaustion | Separate credential-free origin, pinned WASI-only runtime, no JS/native bridge or host mounts/env, denied sockets/path mutation, capped linear memory/output and terminated workers. Node denial/resource tests pass; browser and Android emulator smoke checks are required release gates. |
 | Exam/certification | client-supplied score, resubmission, stolen attempt ID | server-only keys, owned/expiring attempts, attempt counters, transactional idempotent result; only objective exam types; protected verified-data PNG/PDF exports with QR |
 | Public verification | account data disclosure, opaque ID guessing | 192-bit random ID, allowlisted response fields only, optional consented name, revocation state; no email/UID/score exposed |
 | FCM | unauthorized sends/token disclosure, duplicate notifications | owner-only API, private token targeting/public topic only nonsensitive broadcast, opt-in, reserved idempotency ID, accepted != delivered; real-device tests outstanding |

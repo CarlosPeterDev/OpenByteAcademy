@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openbyteacademy/src/app.dart';
@@ -19,7 +20,12 @@ void main() {
         AcademyApp(service: PlatformService(admin: false)),
       );
       await tester.pumpAndSettle();
-      expect(find.textContaining('Guest mode is temporary'), findsOneWidget);
+      expect(
+        find.text('Guest session · Progress is not saved'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Setup preview: explore'), findsNothing);
+      expect(find.textContaining('Service setup is pending.'), findsNothing);
       expect(
         find.text('No courses have been published yet. Come back soon.'),
         findsOneWidget,
@@ -50,20 +56,53 @@ void main() {
     );
     expect(find.text('This content block is unavailable.'), findsOneWidget);
   });
-  testWidgets('runner fails closed and never fabricates output', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      const MaterialApp(
-        home: Scaffold(body: SingleChildScrollView(child: Playground())),
-      ),
-    );
-    final button = tester.widget<FilledButton>(
-      find.widgetWithText(FilledButton, 'Run'),
-    );
-    expect(button.onPressed, isNull);
-    expect(find.text('OUTPUT\nNo execution results.'), findsOneWidget);
-  });
+  testWidgets(
+    'unsupported test host never substitutes simulated Python output',
+    (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(body: SingleChildScrollView(child: Playground())),
+        ),
+      );
+      expect(
+        find.text('Open the Python playground on Android or the web.'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('Python execution is unavailable'),
+        findsNothing,
+      );
+      expect(find.textContaining('No execution results.'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'mobile header keeps the complete brand without large setup cards',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 1000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        AcademyApp(service: PlatformService(admin: false)),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('OpenByte'), findsOneWidget);
+      expect(find.byTooltip('More options'), findsOneWidget);
+      expect(
+        find.textContaining('Setup preview: explore the interface'),
+        findsNothing,
+      );
+      expect(find.textContaining('Service setup is pending.'), findsNothing);
+      expect(
+        find.text('Guest session · Progress is not saved'),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   for (final width in [390.0, 834.0, 1440.0]) {
     testWidgets('responsive guest workspace at $width pixels', (tester) async {

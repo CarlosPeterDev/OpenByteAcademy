@@ -14,6 +14,14 @@ const apk='OpenByteAcademy-student-preview-debug.apk',aab='OpenByteAcademy-stude
 await copyFile('build/app/outputs/flutter-apk/app-student-debug.apk',resolve(dir,apk));
 await copyFile('build/app/outputs/bundle/studentRelease/app-student-release.aab',resolve(dir,aab));
 const artifacts={};
+{
+ const metadata=JSON.parse(await readFile('runtime-dist/public/runtime-manifest.json','utf8'));
+ if(metadata.sourceCommit!==source)throw Error('Runtime provenance mismatch.');
+ const name='OpenByteAcademy-python-runtime.tar.gz';
+ execFileSync('tar',['-czf',resolve(dir,name),'-C','runtime-dist','public']);
+ const bytes=await readFile(resolve(dir,name));
+ artifacts.python={file:name,sha256:createHash('sha256').update(bytes).digest('hex'),size:bytes.length};
+}
 for(const product of ['student','admin']){
  const metadata=JSON.parse(await readFile(`preview-dist/${product}/public/setup-preview.json`,'utf8'));
  if(metadata.sourceCommit!==source||metadata.firebaseConfigured!==false||metadata.backendEnabled!==false)throw Error('Preview provenance mismatch.');
@@ -28,7 +36,7 @@ await writeFile(resolve(dir,'preview-build.json'),JSON.stringify(report,null,2)+
 const names=[apk,aab,...Object.values(artifacts).map(a=>a.file),'preview-build.json'];
 const sums=[];for(const name of names){const data=await readFile(resolve(dir,name));sums.push(`${createHash('sha256').update(data).digest('hex')}  ${name}`);}
 await writeFile(resolve(dir,'SHA256SUMS.txt'),sums.join('\n')+'\n');
-const notes=`Setup-disabled preview from ${source}.\n\nStudent APK is a DEBUG QA build signed with the CI debug key, not the owner's upload key. Student AAB is UNSIGNED and cannot be submitted to Google Play as-is. APK and AAB are separate assets, not bundled together. Admin native binaries were built for QA but are not published in this public repository.\n\nWeb archives contain the CI-built setup preview. Sign-in, backend writes, rankings, purchases, notifications, certificates and Python execution remain disabled until secure Firebase/provider setup is verified. No real courses or test learner records are included. Gems are earned-only and have no cash value. No paid services are enabled.\n\nBuild provenance and web archive checksums are in preview-build.json and SHA256SUMS.txt. Do not describe these artifacts as a production release.\n`;
+const notes=`Account-setup preview from ${source}.\n\nStudent APK is a DEBUG QA build signed with the CI debug key, not the owner's upload key. Student AAB is UNSIGNED and cannot be submitted to Google Play as-is. APK and AAB are separate assets, not bundled together. Admin native binaries were built for QA but are not published in this public repository.\n\nPython runs locally through a separate credential-free WASI runtime with bounded memory/output/time. Its web bundle is a separate artifact. Account sign-in, saved learning, backend writes, rankings, purchases, notifications and certificates remain disabled until secure Firebase/provider setup is verified. No real courses or test learner records are included. Gems are earned-only and have no cash value. No paid services are enabled.\n\nBuild provenance and archive checksums are in preview-build.json and SHA256SUMS.txt. This is not a production-ready account platform.\n`;
 await writeFile(resolve(dir,'release-notes.md'),notes);
 const gh=args=>execFileSync('gh',args,{stdio:'inherit'});
 let exists=false;try{execFileSync('gh',['release','view',tag,'--repo',repo,'--json','tagName'],{stdio:'pipe'});exists=true;}catch{ /* creation below reports authentication/network failures */ }

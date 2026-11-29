@@ -2,6 +2,14 @@
 
 Updated 2026-11-29. **Phase 1 is not complete; real courses remain blocked.** Owner now authorizes early Phase 2 preparation and setup-disabled previews while Firebase actions are paused. Historical evidence below is retained; this update supersedes conflicting old preview/UI status.
 
+## Mobile cleanup and Python runtime increment
+
+Owner requests removal of the three large setup/guest banners, an untruncated mobile brand, and real Python execution. The large cards are removed; a one-line guest disclosure remains at the bottom. The header uses a new transparent book/code mark, selectable full brand text, responsive fitting and a compact mobile options menu.
+
+A separate credential-free WASI CPython playground is implemented, with a new worker/instance per run, actual stdout/stderr/stdin, Stop/Reset, a five-second timer, 256 MiB memory maximum, 32 KiB output cap, no JS/native bridge, no host filesystem/environment/socket capabilities, and source/runtime checksums. See runtime/README.md. Web embeds it on its isolated origin; Android uses a locked-down WebView. This supersedes the historical “runner unavailable” implementation notes below, but actual target tests must pass before release claims. Firebase remains intentionally disabled.
+
+Local evidence: 29 Node platform tests, 8 real CPython/WASI tests, 15 Flutter widget tests, Flutter analysis and a student web build passed; CI builds/deployments and post-deployment Android emulator checks must be recorded separately. No courses or paid services were added.
+
 ## Current incremental delivery
 
 - Personal learning snapshot, goals, quests, earned-only gem shop, equipped themes/badges, optional private-identity weekly rankings and server-owned rewards are implemented. Details and sources: `LEARNING_REWARDS.md`.

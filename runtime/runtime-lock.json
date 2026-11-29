@@ -1,0 +1,9 @@
+{
+  "name": "CPython WASI",
+  "version": "3.12.0",
+  "url": "https://github.com/vmware-labs/webassembly-language-runtimes/releases/download/python/3.12.0%2B20231211-040d5a6/python-3.12.0.wasm",
+  "sha256": "e5dc5a398b07b54ea8fdb503bf68fb583d533f10ec3f930963e02b9505f7a763",
+  "maxMemoryPages": 4096,
+  "upstream": "https://github.com/vmware-labs/webassembly-language-runtimes/tree/040d5a6/python",
+  "license": "Python-2.0; upstream build tooling Apache-2.0"
+}
