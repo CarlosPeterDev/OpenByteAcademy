@@ -15,7 +15,7 @@ export function validatePackage(files) {
   if(manifest.schemaVersion!==1||!id(manifest.courseId)||!id(manifest.versionId)||manifest.language!=='python'||manifest.synthetic!==true&&manifest.synthetic!==false)fail(400,'INVALID_MANIFEST');
   text(manifest.title,120);text(manifest.summary,1000);text(manifest.scope,300);
   if(!Array.isArray(manifest.sources)||manifest.sources.length>20)fail(400,'INVALID_SOURCES');
-  for(const s of manifest.sources){exact(s,['url','license','notes']);if(typeof s.url!=='string'||s.url.length>2000||!/^https:\/\//.test(s.url))fail(400,'INVALID_SOURCE');text(s.license,200);text(s.notes,2000);}
+  for(const s of manifest.sources){exact(s,['url','license','notes']);if(typeof s.url!=='string'||s.url.length>2000||!/^https:\/\//.test(s.url))fail(400,'INVALID_SOURCE');let source;try{source=new URL(s.url);}catch{fail(400,'INVALID_SOURCE');}if(source.protocol!=='https:'||!source.hostname||source.username||source.password||/[\x00-\x20]/.test(s.url))fail(400,'INVALID_SOURCE');text(s.license,200);text(s.notes,2000);}
   if(!Array.isArray(manifest.modules)||!manifest.modules.length||manifest.modules.length>30||!Array.isArray(manifest.projects)||manifest.projects.length>20)fail(400,'INVALID_MODULES');
   const used = new Set(['manifest.json']); const lessonIds=new Set(); const moduleIds=new Set(); const lessons=[];
   for(const mod of manifest.modules){
@@ -27,7 +27,7 @@ export function validatePackage(files) {
     }
   }
   if(lessons.length>LIMITS.lessons)fail(400,'LESSON_LIMIT');
-  for(const project of manifest.projects){exact(project,['id','title','brief']);if(!id(project.id))fail(400,'INVALID_PROJECT');text(project.title,120);text(project.brief,5000);}
+  const projectIds=new Set();for(const project of manifest.projects){exact(project,['id','title','brief']);if(!id(project.id)||projectIds.has(project.id))fail(400,'INVALID_PROJECT');projectIds.add(project.id);text(project.title,120);text(project.brief,5000);}
   const exam=manifest.exam;exact(exam,['durationMinutes','passPercent','maxAttempts','questions']);
   if(!Number.isInteger(exam.durationMinutes)||exam.durationMinutes<1||exam.durationMinutes>120||!Number.isInteger(exam.passPercent)||exam.passPercent<1||exam.passPercent>100||!Number.isInteger(exam.maxAttempts)||exam.maxAttempts<1||exam.maxAttempts>10||!Array.isArray(exam.questions)||!exam.questions.length||exam.questions.length>80)fail(400,'INVALID_EXAM');
   const qids=new Set();for(const q of exam.questions){exact(q,['id','prompt','options','correct']);if(!id(q.id)||qids.has(q.id)||!Array.isArray(q.options)||q.options.length<2||q.options.length>8||!q.options.includes(q.correct)||new Set(q.options).size!==q.options.length)fail(400,'INVALID_QUESTION');qids.add(q.id);text(q.prompt,2000);for(const o of q.options)text(o,400);}

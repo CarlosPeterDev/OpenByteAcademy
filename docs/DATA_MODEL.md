@@ -8,8 +8,8 @@ Firestore is the source of truth. Rules and APIs enforce distinct boundaries; Fi
 | `courses/{course}` | management title, archive state | bound owner | owner API |
 | `courses/{course}/versions/{version}` | immutable manifest WITHOUT exam, ordered modules/lessonIds, checksum, complete | currently published version, owner, scoped tester | bounded atomic import only |
 | `.../lessons/{lesson}` | validated blocks, order, module ID | same version visibility | import only |
-| `examKeys/{course_version}` | objective questions and answer keys/policies | server only, even owner client denied | import only |
-| `testerGrants/{uid}/versions/{course_version}` | expiry | server/rules only | owner verified-email lookup API |
+| `examKeys/{course~version}` | objective questions and answer keys/policies | server only, even owner client denied | import only |
+| `testerGrants/{uid}/versions/{course~version}` | expiry | server/rules only | owner verified-email lookup API |
 | `users/{uid}` | creation timestamp, schemaVersion | own account/owner | profile API |
 | `users/{uid}/progress/{course}` | stable completed IDs, derived XP, streak, UTC activity day, achievements, lastLesson, policyVersion | own/owner | published-lesson validating transaction |
 | `users/{uid}/bookmarks/{course}` | course ID and timestamp | own/owner | signed-in API |
@@ -17,7 +17,7 @@ Firestore is the source of truth. Rules and APIs enforce distinct boundaries; Fi
 | `users/{uid}/devices/{hash}` | opted-in FCM token | server only | token registration API |
 | `ratings/{course}/users/{uid}` | uid, rating value, timestamp | own/owner | one-per-user rating API |
 | `feedback/{id}` | UID, message, optional course, status | owner | authenticated feedback API |
-| `examCounters/{uid_course_version}` | uid, attempt count | server | attempt transaction |
+| `examCounters/{hash(uid,course,version)}` | uid, attempt count | server | attempt transaction |
 | `examAttempts/{opaqueId}` | UID, expiry, status, version, server-derived result | server | grading transaction |
 | `certificates/{opaqueId}` | owner UID + certificate record | trusted API returns allowlisted public fields only | grading/revocation |
 | `config/owner` | private UID binding, enabled, epoch | server/rules only | privileged bootstrap |
@@ -44,3 +44,5 @@ Version IDs and stable lesson IDs never mutate. Changing content creates a new v
 Rate-limit records expire logically and require manual cleanup; no paid TTL service. `scripts/cleanup-retention.mjs` deletes <=200 expired rate/notification/audit documents per run. Notifications metadata: 30 days; audit: 90 days; learning records remain until account deletion. Run cleanup manually, repeatedly if it reports 200. No scheduler is created automatically. Account deletion records a server-only request, disables and revokes the account first, removes activity in bounded pages (up to 50 per query), and then removes the Auth identity. Larger/interrupted requests can be resumed by the provisioned owner. Completed request tombstones are removed by manual retention cleanup after 30 days. Load/interruption behavior still needs final review. No secrets/tokens/request bodies are written to audit logs.
 
 Default policy v1: 10XP per distinct lesson/course, UTC day streaks on first new completion of the day, lesson-count achievements at 1/10/50. These currently live in the trusted policy logic, not client totals. Policy editing/version migration UI is not yet implemented.
+
+Composite course/version document IDs use `~`, which is excluded from both ID character sets, to avoid ambiguous underscore concatenation. Exam counters use a hash of a JSON tuple. This is an initial unpublished schema decision, not a migration of production data.

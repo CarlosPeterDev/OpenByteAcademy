@@ -5,7 +5,7 @@ service cloud.firestore {
     function owner() { return signed() && request.auth.token.admin == true && get(/databases/$(database)/documents/config/owner).data.enabled == true && get(/databases/$(database)/documents/config/owner).data.uid == request.auth.uid && get(/databases/$(database)/documents/config/owner).data.epoch == request.auth.token.adminEpoch; }
     function self(uid) { return signed() && request.auth.uid == uid; }
     function visible(course, version) { return get(/databases/$(database)/documents/catalog/$(course)).data.publishedVersion == version; }
-    function tester(course, version) { return signed() && get(/databases/$(database)/documents/testerGrants/$(request.auth.uid)/versions/$(course + '_' + version)).data.expiresAt > request.time; }
+    function tester(course, version) { return signed() && get(/databases/$(database)/documents/testerGrants/$(request.auth.uid)/versions/$(course + '~' + version)).data.expiresAt > request.time; }
     match /catalog/{course} { allow get: if true; allow list: if request.query.limit <= 20; }
     match /courses/{course} { allow read: if owner();
       match /versions/{version} { allow get: if owner() || visible(course,version) || tester(course,version); allow list: if owner() && request.query.limit <= 20;

@@ -28,8 +28,8 @@ Updated 2026-11-29. **Phase 1 is not complete. Phase 2 and real courses remain b
 - `flutter analyze --no-pub`: passed after corrections. Re-run recorded in final handoff after the last changes.
 - `flutter test --no-pub`: **10 tests passed**, including guest/owner boundaries, runner fail-closed behavior, 390/834/1440px layouts, every synthetic renderer block, invalid-block placeholders, and stable retry request IDs.
 - Student **and** admin `flutter build web --release --no-pub ... --no-web-resources-cdn`: built successfully before final incremental changes; final rebuild is required and recorded before handoff.
-- `npm test`: **13 tests passed**, including real PNG/PDF generation and decoding the PNG QR to its expected URL, strict rendering/import checks, owner/App Check denials and setup gates.
-- `npm run test:rules`: **17 tests passed**: draft/answer-key denials, bounded reads, cross-user/claim attacks, admin/tester revocation, server-only raw FCM tokens, atomic import, idempotent XP/exam starts/submission, expiry/attempt limit, rating edits/publication rollback, unpublish, bounded account cleanup/resume and notification duplicate/uncertain-send handling.
+- `npm test`: **14 tests passed**, including real PNG/PDF generation and decoding the PNG QR to its expected URL, strict rendering/import checks, owner/App Check denials and setup gates.
+- `npm run test:rules`: **18 tests passed**: draft/answer-key denials, bounded reads, cross-user/claim attacks, admin/tester revocation, server-only raw FCM tokens, collision-free tester grant identifiers, atomic import, idempotent XP/exam starts/submission, expiry/attempt limit, rating edits/publication rollback, unpublish, bounded account cleanup/resume and notification duplicate/uncertain-send handling.
 - `npm audit --omit=dev --audit-level=moderate`: zero known vulnerabilities. Full audit reports moderate development-tool transitive advisories; high/critical fixed (grpc override and updated sharp). CI fails on high/critical. No automatic forced downgrade to obsolete Firebase versions.
 - Pattern-based credential scan passed. It is not a complete repository-history or entropy scanner.
 - Browser preview attempted: cloud browser could not reach the isolated local server (`ERR_CONNECTION_REFUSED`); screenshot/visual QA not completed. No alternate unsafe browser path attempted.
@@ -59,3 +59,5 @@ Complete the remaining Phase 1 implementation gates above before calling Phase 1
 - Deployment staging helper checked locally for admin output: public static files and FCM worker exist, API/server/schema files are outside the public static directory. This verifies packaging structure, not a Vercel deployment.
 
 - **Second CI run passed**: https://github.com/CarlosPeterDev/OpenByteAcademy/actions/runs/46259454215 . Both jobs succeeded, including both Android debug APKs and both unsigned release AABs. None were published. A final commit adds request retry persistence and stronger token-read denial tests/UI details; its own checks must also pass.
+
+- Final review replaced ambiguous underscore composite keys with collision-free course/version keys and tuple-hashed exam counters. A regression test proves a tester grant cannot leak another draft when identifiers contain underscores.

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { requireOwner, requireStudent, checkOrigin, grade, safeDestination } from '../lib/security.mjs';
 import { validateBlock } from '../lib/content.mjs';
-import { readPackage } from '../lib/package.mjs';
+import { readPackage,validatePackage } from '../lib/package.mjs';
 import { createHandler } from '../../api/platform.mjs';
 const google={uid:'owner',email_verified:true,firebase:{sign_in_provider:'google.com'},admin:true,adminEpoch:2};
 test('owner requires Google, verification, UID, claim and active epoch',()=>{
@@ -30,4 +30,11 @@ test('missing App Check and unbound owner cannot invoke notification endpoint',a
 });
 test('Markdown external images and oversized math are rejected',()=>{
  assert.throws(()=>validateBlock({id:'x',type:'markdown',text:'![tracking](https://example.test/track)'}));assert.throws(()=>validateBlock({id:'x',type:'math',text:'a'.repeat(2001)}));
+});
+
+test('duplicate project IDs and malformed source URLs fail package validation',async()=>{
+ const manifest=JSON.parse(await readFile('fixtures/valid/manifest.json','utf8'));const lesson=JSON.parse(await readFile('fixtures/valid/lessons/l1.json','utf8'));
+ const files=new Map([['manifest.json',manifest],['lessons/l1.json',lesson]]);
+ manifest.projects.push({...manifest.projects[0]});assert.throws(()=>validatePackage(files));manifest.projects.pop();
+ manifest.sources=[{url:'https://',license:'Synthetic',notes:'Synthetic only'}];assert.throws(()=>validatePackage(files));
 });

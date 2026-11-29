@@ -38,7 +38,7 @@ export async function operate(op,b,{db,auth,messaging},uid,{emulator=false,reque
     const batch=db.batch();const {exam,...publicManifest}=m;
     batch.set(db.doc(`courses/${m.courseId}`),{title:m.title,archived:false,updatedAt:stamp()},{merge:true});
     batch.create(vr,{...publicManifest,checksum:p.checksum,complete:true,lessonIds:lessons.map(l=>l.id),createdAt:stamp()});
-    batch.create(db.doc(`examKeys/${m.courseId}_${m.versionId}`),{...exam});batch.create(db.doc(`importReports/${m.courseId}_${m.versionId}`),{courseId:m.courseId,versionId:m.versionId,checksum:p.checksum,lessonCount:lessons.length,status:'imported',at:stamp()});
+    batch.create(db.doc(`examKeys/${m.courseId}~${m.versionId}`),{...exam});batch.create(db.doc(`importReports/${m.courseId}~${m.versionId}`),{courseId:m.courseId,versionId:m.versionId,checksum:p.checksum,lessonCount:lessons.length,status:'imported',at:stamp()});
     for(const lesson of lessons)batch.create(vr.collection('lessons').doc(lesson.id),lesson);
     batch.create(db.collection('audit').doc(),{uid,action:'import',courseId:m.courseId,versionId:m.versionId,at:stamp()});await batch.commit();
     return {courseId:m.courseId,versionId:m.versionId,checksum:p.checksum,lessons:lessons.length};
@@ -59,7 +59,7 @@ export async function operate(op,b,{db,auth,messaging},uid,{emulator=false,reque
     exact(b,['courseId','versionId','email','days']);if(!id(b.courseId)||!id(b.versionId))fail(400,'INVALID_ID');text(b.email,254);
     const user=await auth.getUserByEmail(b.email);if(!user.emailVerified||!user.providerData.some(p=>p.providerId==='google.com'))fail(400,'VERIFIED_GOOGLE_REQUIRED');
     const vr=await db.doc(`courses/${b.courseId}/versions/${b.versionId}`).get();if(!vr.exists)fail(404,'VERSION_NOT_FOUND');
-    const ref=db.doc(`testerGrants/${user.uid}/versions/${b.courseId}_${b.versionId}`);
+    const ref=db.doc(`testerGrants/${user.uid}/versions/${b.courseId}~${b.versionId}`);
     if(op==='revokeTester')await ref.delete();else{if(!Number.isInteger(b.days)||b.days<1||b.days>30)fail(400,'INVALID_EXPIRY');await ref.set({expiresAt:Timestamp.fromMillis(Date.now()+b.days*86400000)});}
     return {status:op,uid:user.uid};
   }
@@ -98,8 +98,8 @@ export async function operate(op,b,{db,auth,messaging},uid,{emulator=false,reque
   if(op==='startExam'){
     exact(b,['courseId']);if(!id(b.courseId))fail(400,'INVALID_ID');
     const cat=(await db.doc(`catalog/${b.courseId}`).get()).data();if(!cat)fail(404,'COURSE_NOT_FOUND');
-    const key=(await db.doc(`examKeys/${b.courseId}_${cat.publishedVersion}`).get()).data();if(!key)fail(409,'EXAM_UNAVAILABLE');
-    const attemptId=opaque();const counter=db.doc(`examCounters/${uid}_${b.courseId}_${cat.publishedVersion}`);
+    const key=(await db.doc(`examKeys/${b.courseId}~${cat.publishedVersion}`).get()).data();if(!key)fail(409,'EXAM_UNAVAILABLE');
+    const attemptId=opaque();const counter=db.doc(`examCounters/${hash(JSON.stringify([uid,b.courseId,cat.publishedVersion]))}`);
     const expiresAt=Date.now()+key.durationMinutes*60000;
     const startRef=db.doc(`examStarts/${hash(`${uid}:${requestId}`)}`);
     const started=await db.runTransaction(async t=>{const [previous,count]=await Promise.all([t.get(startRef),t.get(counter)]);if(previous.exists){if(previous.data().courseId!==b.courseId)fail(409,'IDEMPOTENCY_CONFLICT');return previous.data();}const c=count.data()?.count??0;if(c>=key.maxAttempts)fail(409,'ATTEMPT_LIMIT');const result={uid,courseId:b.courseId,attemptId,expiresAt};t.set(counter,{uid,count:c+1});t.create(startRef,result);t.create(db.doc(`examAttempts/${attemptId}`),{uid,courseId:b.courseId,versionId:cat.publishedVersion,expiresAt,status:'started',createdAt:stamp()});return result;});
@@ -112,7 +112,7 @@ export async function operate(op,b,{db,auth,messaging},uid,{emulator=false,reque
       const a=(await t.get(ar)).data();if(!a||a.uid!==uid)fail(403,'ATTEMPT_DENIED');
       if(a.status==='submitted')return a.result;
       if(a.expiresAt<Date.now())fail(409,'ATTEMPT_EXPIRED');
-      const k=(await t.get(db.doc(`examKeys/${a.courseId}_${a.versionId}`))).data();const v=(await t.get(db.doc(`courses/${a.courseId}/versions/${a.versionId}`))).data();
+      const k=(await t.get(db.doc(`examKeys/${a.courseId}~${a.versionId}`))).data();const v=(await t.get(db.doc(`courses/${a.courseId}/versions/${a.versionId}`))).data();
       const score=grade(k.questions,b.answers);const passed=score>=k.passPercent;const result={score,passed,certificateId:passed?certificateId:null};
       t.update(ar,{status:'submitted',result,submittedAt:stamp()});
       if(passed){const cert={courseTitle:v.title,courseId:a.courseId,versionId:a.versionId,publicName,status:'valid',issuedAt:new Date().toISOString()};t.create(db.doc(`certificates/${certificateId}`),{...cert,uid});t.create(db.doc(`users/${uid}/certificates/${certificateId}`),cert);}
