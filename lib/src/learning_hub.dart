@@ -26,12 +26,14 @@ class _LearningDashboardState extends State<LearningDashboard> {
   }
 
   Future<void> load() async {
+    final accountUid = widget.service.user?.uid;
     setState(() {
       busy = true;
       error = null;
     });
     try {
       final value = await widget.service.call('learningStats', {});
+      if (!mounted || widget.service.user?.uid != accountUid) return;
       widget.service.learningSnapshot = value;
       if (mounted) setState(() => data = value);
     } catch (_) {
@@ -491,6 +493,7 @@ class _GemShopState extends State<GemShop> {
   }
 
   Future<void> load() async {
+    final accountUid = widget.service.user?.uid;
     setState(() => busy = true);
     try {
       final catalog = widget.service.user == null
@@ -500,6 +503,7 @@ class _GemShopState extends State<GemShop> {
       final value = widget.service.user == null
           ? null
           : await widget.service.call('learningStats', {});
+      if (!mounted || widget.service.user?.uid != accountUid) return;
       widget.service.learningSnapshot = value;
       if (mounted) {
         setState(() {
