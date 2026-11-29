@@ -1,6 +1,14 @@
 # Phase 1 evidence and remaining gates
 
-Updated 2026-11-29. **Phase 1 is not complete. Phase 2 and real courses remain blocked.** This is an implementation delivery with tested functionality and explicitly unavailable areas, not a claim that the entire Master Prompt is finished.
+Updated 2026-11-29. **Phase 1 is not complete; real courses remain blocked.** Owner now authorizes early Phase 2 preparation and setup-disabled previews while Firebase actions are paused. Historical evidence below is retained; this update supersedes conflicting old preview/UI status.
+
+## Current incremental delivery
+
+- Personal learning snapshot, goals, quests, earned-only gem shop, equipped themes/badges, optional private-identity weekly rankings and server-owned rewards are implemented. Details and sources: `LEARNING_REWARDS.md`.
+- Tablet persistent collapsible rail and editor focus hiding navigation are implemented. JSON draft authoring/validation, immutable clone/version history, explicit publish/restore, reward-policy editor are implemented. Rich visual block editing and large resumable imports remain incomplete.
+- Local checks: 29 Node tests, 24 Firestore emulator tests, 14 Flutter tests, Flutter analysis, format and source credential-pattern scan passed. Audit has no high/critical findings; 13 moderate development-tool findings remain. CI/build/deployment evidence must be recorded after publication.
+- CI builds both web and Android flavors with Firebase forcibly disabled, and publishes separate student debug APK/unsigned AAB plus web bundles. Admin native artifacts are not publicly published. Vercel uses verified CI web assets and an API stub that always returns setup-pending.
+- Actual Firebase login, App Check acceptance/enforcement, backend IAM, live FCM, signed device flows, Python isolation, Figma fidelity and final security/load gates remain outstanding. No production learner data/courses are seeded and no paid services are enabled.
 
 ## Source inspection
 

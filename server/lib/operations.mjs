@@ -1,19 +1,35 @@
 import { cleanAccount } from './deletion.mjs';
 import { exportCertificate } from './certificate.mjs';
 import { randomBytes, createHash } from 'node:crypto';
-import { FieldValue, Timestamp } from 'firebase-admin/firestore';
+import { FieldValue, Timestamp, FieldPath } from 'firebase-admin/firestore';
 import { fail, exact, text, id, grade, safeDestination } from './security.mjs';
-import { readPackage } from './package.mjs';
+import { readPackage, readDraftFiles } from './package.mjs';
+import { DEFAULT_REWARDS, validateRewards, lessonReward } from './rewards.mjs';
+import { GAME_OPERATIONS, gameOperation, awardCompletion } from './gamification.mjs';
 const stamp=()=>FieldValue.serverTimestamp();
 const opaque=()=>randomBytes(24).toString('base64url');
 const hash=s=>createHash('sha256').update(s).digest('hex');
-const adminOps=new Set(['import','publish','unpublish','archive','grant','revokeTester','lookup','adminSummary','feedbackStatus','notify','revokeCertificate','processDeletion']);
+const adminOps=new Set(['import','validateDraft','saveDraft','draftSource','versions','rewardPolicy','saveRewardPolicy','publish','unpublish','archive','grant','revokeTester','lookup','adminSummary','feedbackStatus','notify','revokeCertificate','processDeletion']);
+async function persistDraft(p, db, uid, emulator) {
+  const {manifest:m,lessons}=p;
+  if(m.synthetic&&!emulator)fail(400,'SYNTHETIC_PRODUCTION_DENIED');
+  const vr=db.doc(`courses/${m.courseId}/versions/${m.versionId}`);const old=await vr.get();
+  if(old.exists){if(old.data().checksum!==p.checksum)fail(409,'VERSION_IMMUTABLE');return {courseId:m.courseId,versionId:m.versionId,checksum:p.checksum,reused:true};}
+  const batch=db.batch();const {exam,...publicManifest}=m;
+  batch.set(db.doc(`courses/${m.courseId}`),{title:m.title,archived:false,updatedAt:stamp()},{merge:true});
+  batch.create(vr,{...publicManifest,checksum:p.checksum,complete:true,lessonIds:lessons.map(l=>l.id),createdAt:stamp()});
+  batch.create(db.doc(`examKeys/${m.courseId}~${m.versionId}`),{...exam});batch.create(db.doc(`importReports/${m.courseId}~${m.versionId}`),{courseId:m.courseId,versionId:m.versionId,checksum:p.checksum,lessonCount:lessons.length,status:'imported',at:stamp()});
+  for(const lesson of lessons)batch.create(vr.collection('lessons').doc(lesson.id),lesson);
+  batch.create(db.collection('audit').doc(),{uid,action:'import',courseId:m.courseId,versionId:m.versionId,at:stamp()});await batch.commit();
+  return {courseId:m.courseId,versionId:m.versionId,checksum:p.checksum,lessons:lessons.length};
+}
 export const isAdminOperation=op=>adminOps.has(op);
 export async function rateLimit(db,uid,op){
   const minute=Math.floor(Date.now()/60000);const ref=db.doc(`rateLimits/${hash(`${uid}:${op}:${minute}`)}`);
   await db.runTransaction(async t=>{const d=await t.get(ref);const n=d.data()?.count??0;if(n>=20)fail(429,'RATE_LIMIT');t.set(ref,{count:n+1,expiresAt:Timestamp.fromMillis((minute+2)*60000)});});
 }
 export async function operate(op,b,{db,auth,messaging},uid,{emulator=false,requestId}={}){
+  if(GAME_OPERATIONS.has(op))return gameOperation(op,b,{db},uid,{requestId});
   if(op==='profile'){
     exact(b,[]);const user=await auth.getUser(uid);const ref=db.doc(`users/${uid}`);const old=await ref.get();
     if(!old.exists)await ref.create({createdAt:stamp(),schemaVersion:1});
@@ -28,20 +44,50 @@ export async function operate(op,b,{db,auth,messaging},uid,{emulator=false,reque
     if(!u.emailVerified||!u.providerData.some(p=>p.providerId==='google.com'))fail(400,'VERIFIED_GOOGLE_REQUIRED');
     return {uid:u.uid,email:u.email,disabled:u.disabled};
   }
+  if(op==='rewardPolicy'){
+    exact(b,[]);return (await db.doc('config/rewards').get()).data()??DEFAULT_REWARDS;
+  }
+  if(op==='saveRewardPolicy'){
+    const next=validateRewards(b);const ref=db.doc('config/rewards');
+    return db.runTransaction(async t=>{
+      const old=(await t.get(ref)).data()??DEFAULT_REWARDS;
+      if(old.version!==b.expectedVersion)fail(409,'POLICY_VERSION_CONFLICT');
+      t.set(ref,next);t.create(db.doc(`rewardPolicies/v${next.version}`),{...next,at:stamp(),uid});
+      return next;
+    });
+  }
+  if(op==='versions'){
+    exact(b,['courseId','after']);if(!id(b.courseId)||b.after!==undefined&&!id(b.after))fail(400,'INVALID_ID');
+    let query=db.collection(`courses/${b.courseId}/versions`).orderBy(FieldPath.documentId()).limit(21);
+    if(b.after)query=query.startAfter(b.after);
+    const [rows,cat]=await Promise.all([query.get(),db.doc(`catalog/${b.courseId}`).get()]);
+    const list=rows.docs.slice(0,20);
+    return {versions:list.map(d=>({id:d.id,title:d.data().title,complete:d.data().complete===true,checksum:d.data().checksum,lessonCount:d.data().lessonIds?.length??0,published:cat.data()?.publishedVersion===d.id})),next:rows.size>20?list.at(-1).id:null};
+  }
+  if(op==='draftSource'){
+    exact(b,['courseId','versionId']);if(!id(b.courseId)||!id(b.versionId))fail(400,'INVALID_ID');
+    const path=`courses/${b.courseId}/versions/${b.versionId}`;
+    const [version,key]=await Promise.all([db.doc(path).get(),db.doc(`examKeys/${b.courseId}~${b.versionId}`).get()]);
+    const v=version.data();if(!v?.complete||!key.exists)fail(404,'VERSION_NOT_FOUND');
+    const names=['schemaVersion','courseId','versionId','title','summary','scope','language','modules','projects','sources','synthetic'];
+    const manifest=Object.fromEntries(names.map(n=>[n,v[n]]));manifest.exam=key.data();
+    const docs=await db.getAll(...v.lessonIds.map(l=>db.doc(`${path}/lessons/${l}`)));
+    if(docs.some(d=>!d.exists))fail(409,'INCOMPLETE_VERSION');
+    const files={'manifest.json':manifest};for(const d of docs){const {id:lessonId,title,blocks}=d.data();files[`lessons/${lessonId}.json`]={id:lessonId,title,blocks};}
+    // Reuse the same schema and size checks; answers are returned only by this owner-authorized operation.
+    readDraftFiles(files);return {files};
+  }
+  if(op==='saveDraft'){
+    exact(b,['files']);return persistDraft(readDraftFiles(b.files),db,uid,emulator);
+  }
+  if(op==='validateDraft'){
+    exact(b,['files']);const p=readDraftFiles(b.files);
+    if(p.manifest.synthetic&&!emulator)fail(400,'SYNTHETIC_PRODUCTION_DENIED');
+    return {courseId:p.manifest.courseId,versionId:p.manifest.versionId,lessons:p.lessons.length,checksum:p.checksum};
+  }
   if(op==='import'){
     exact(b,['zip']);if(typeof b.zip!=='string'||b.zip.length>1333400||! /^[A-Za-z0-9+/]*={0,2}$/.test(b.zip))fail(400,'ZIP_SIZE');
-    const p=await readPackage(Buffer.from(b.zip,'base64'));const {manifest:m,lessons}=p;
-    if(m.synthetic&&!emulator)fail(400,'SYNTHETIC_PRODUCTION_DENIED');
-    const vr=db.doc(`courses/${m.courseId}/versions/${m.versionId}`);const old=await vr.get();
-    if(old.exists){if(old.data().checksum!==p.checksum)fail(409,'VERSION_IMMUTABLE');return {courseId:m.courseId,versionId:m.versionId,checksum:p.checksum,reused:true};}
-    // Package capped at 80 lessons: one bounded atomic commit, no incomplete draft visible.
-    const batch=db.batch();const {exam,...publicManifest}=m;
-    batch.set(db.doc(`courses/${m.courseId}`),{title:m.title,archived:false,updatedAt:stamp()},{merge:true});
-    batch.create(vr,{...publicManifest,checksum:p.checksum,complete:true,lessonIds:lessons.map(l=>l.id),createdAt:stamp()});
-    batch.create(db.doc(`examKeys/${m.courseId}~${m.versionId}`),{...exam});batch.create(db.doc(`importReports/${m.courseId}~${m.versionId}`),{courseId:m.courseId,versionId:m.versionId,checksum:p.checksum,lessonCount:lessons.length,status:'imported',at:stamp()});
-    for(const lesson of lessons)batch.create(vr.collection('lessons').doc(lesson.id),lesson);
-    batch.create(db.collection('audit').doc(),{uid,action:'import',courseId:m.courseId,versionId:m.versionId,at:stamp()});await batch.commit();
-    return {courseId:m.courseId,versionId:m.versionId,checksum:p.checksum,lessons:lessons.length};
+    return persistDraft(await readPackage(Buffer.from(b.zip,'base64')),db,uid,emulator);
   }
   if(['publish','unpublish','archive'].includes(op)){
     exact(b,['courseId','versionId','confirmed']);if(!id(b.courseId)||b.confirmed!==true)fail(400,'CONFIRM_REQUIRED');
@@ -72,7 +118,7 @@ export async function operate(op,b,{db,auth,messaging},uid,{emulator=false,reque
     exact(b,['courseId','versionId','lessonId']);if(![b.courseId,b.versionId,b.lessonId].every(id))fail(400,'INVALID_ID');
     const ref=db.doc(`users/${uid}/progress/${b.courseId}`);
     return db.runTransaction(async t=>{
-      const [cat,ver,progress]=await Promise.all([t.get(db.doc(`catalog/${b.courseId}`)),t.get(db.doc(`courses/${b.courseId}/versions/${b.versionId}`)),t.get(ref)]);
+      const [cat,ver,progress,policyDoc]=await Promise.all([t.get(db.doc(`catalog/${b.courseId}`)),t.get(db.doc(`courses/${b.courseId}/versions/${b.versionId}`)),t.get(ref),t.get(db.doc('config/rewards'))]);
       if(cat.data()?.publishedVersion!==b.versionId||!ver.data()?.lessonIds.includes(b.lessonId))fail(403,'PUBLISHED_LESSON_REQUIRED');
       const current=progress.data()??{completed:[],xp:0,policyVersion:1};
       // Stable lesson IDs prevent duplicate awards after version changes/retries.
@@ -80,7 +126,10 @@ export async function operate(op,b,{db,auth,messaging},uid,{emulator=false,reque
       const day=new Date().toISOString().slice(0,10);const yesterday=new Date(Date.now()-86400000).toISOString().slice(0,10);
       const newlyCompleted=completed.length>current.completed.length;
       const streak=newlyCompleted?(current.lastActiveDay===day?current.streak??1:current.lastActiveDay===yesterday?(current.streak??0)+1:1):current.streak??0;
-      const result={completed,xp:completed.length*10,policyVersion:1,versionId:b.versionId,lastLesson:b.lessonId,streak,lastActiveDay:newlyCompleted?day:current.lastActiveDay??null,achievements:[1,10,50].filter(n=>completed.length>=n).map(n=>`lessons-${n}`),updatedAt:stamp()};t.set(ref,result);return {completed:completed.length,xp:result.xp,streak};
+      const reward=lessonReward(current,completed,policyDoc.data()??DEFAULT_REWARDS);
+      const awarded=await awardCompletion(t,db,uid,{isNew:newlyCompleted,xpPerLesson:(policyDoc.data()??DEFAULT_REWARDS).xpPerLesson});
+      reward.xp=(current.xp??0)+awarded.xp;
+      const result={completed,...reward,versionId:b.versionId,lastLesson:b.lessonId,streak,lastActiveDay:newlyCompleted?day:current.lastActiveDay??null,updatedAt:stamp()};t.set(ref,result);return {completed:completed.length,xp:result.xp,streak,awardedXp:awarded.xp,awardedGems:awarded.gems};
     });
   }
   if(op==='rating'){

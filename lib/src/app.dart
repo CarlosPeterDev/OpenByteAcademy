@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import 'platform_service.dart';
 import 'blocks.dart';
 import 'prompt_creator.dart';
+import 'admin_tools.dart';
+import 'learning_hub.dart';
 
 Future<void> launch({required bool admin}) async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -58,12 +60,17 @@ const destinations = [
   'Playground',
   'Progress',
   'Achievements',
+  'Insights',
+  'Quests',
+  'Weekly leaderboard',
+  'Gem shop',
   'Bookmarks',
   'Certificates',
   'Profile',
   'Settings',
   'Feedback',
   'Notifications',
+  'Help',
 ];
 
 class Workspace extends StatefulWidget {
@@ -77,6 +84,7 @@ class Workspace extends StatefulWidget {
 class _WorkspaceState extends State<Workspace> {
   String page = 'Dashboard';
   bool expanded = true;
+  bool tabletExpanded = false;
   bool focus = false;
   int revision = 0;
   final scaffold = GlobalKey<ScaffoldState>();
@@ -98,7 +106,10 @@ class _WorkspaceState extends State<Workspace> {
   }
 
   void select(String p) {
-    setState(() => page = p);
+    setState(() {
+      page = p;
+      focus = false;
+    });
     if (scaffold.currentState?.isDrawerOpen ?? false) {
       Navigator.of(context).pop();
     }
@@ -125,6 +136,7 @@ class _WorkspaceState extends State<Workspace> {
       ...destinations,
       if (service.admin && service.owner) ...[
         'Course manager',
+        'Reward policy',
         'Tester access',
         'User lookup',
         'Notification composer',
@@ -134,101 +146,118 @@ class _WorkspaceState extends State<Workspace> {
         'Import reports',
       ],
     ];
-    Widget navigation() => ListView(
-      padding: const EdgeInsets.all(12),
+    Widget navigation({bool labels = true}) => ListView(
+      padding: EdgeInsets.all(labels ? 12 : 8),
       children: [
-        const Padding(
-          padding: EdgeInsets.all(12),
-          child: Text(
-            'LEARN',
-            style: TextStyle(letterSpacing: 2, fontWeight: FontWeight.bold),
-          ),
-        ),
-        ...items.map(
-          (p) => ListTile(
-            selected: page == p,
-            selectedTileColor: Theme.of(context).colorScheme.primaryContainer,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(10),
+        if (labels)
+          const Padding(
+            padding: EdgeInsets.all(12),
+            child: Text(
+              'LEARN',
+              style: TextStyle(letterSpacing: 2, fontWeight: FontWeight.bold),
             ),
-            leading: Icon(iconFor(p)),
-            title: Text(p),
-            onTap: () => select(p),
+          ),
+        ...items.map(
+          (p) => Tooltip(
+            message: labels ? '' : p,
+            child: ListTile(
+              selected: page == p,
+              selectedTileColor: Theme.of(context).colorScheme.primaryContainer,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
+              leading: labels ? Icon(iconFor(p)) : null,
+              title: labels
+                  ? Text(p)
+                  : Semantics(label: p, child: Icon(iconFor(p))),
+              onTap: () => select(p),
+            ),
           ),
         ),
         const Divider(),
-        const Padding(
-          padding: EdgeInsets.all(12),
-          child: Text('Free. Online. Yours to learn.'),
-        ),
+        if (labels)
+          const Padding(
+            padding: EdgeInsets.all(12),
+            child: Text('Free. Online. Yours to learn.'),
+          ),
       ],
     );
     return Scaffold(
       key: scaffold,
-      drawer: wide
+      drawer: tablet
           ? null
           : Drawer(
               width: tablet ? 320 : 300,
               child: SafeArea(child: navigation()),
             ),
-      appBar: AppBar(
-        toolbarHeight: 76,
-        leading: IconButton(
-          tooltip: 'Toggle navigation',
-          icon: const Icon(Icons.menu),
-          onPressed: () {
-            if (wide) {
-              setState(() => expanded = !expanded);
-            } else {
-              scaffold.currentState!.openDrawer();
-            }
-          },
-        ),
-        title: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.code, color: Color(0xff2563eb)),
-            const SizedBox(width: 10),
-            Flexible(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+      appBar: focus && page == 'Playground'
+          ? null
+          : AppBar(
+              toolbarHeight: 76,
+              leading: IconButton(
+                tooltip: 'Toggle navigation',
+                icon: const Icon(Icons.menu),
+                onPressed: () {
+                  if (wide) {
+                    setState(() => expanded = !expanded);
+                  } else if (tablet) {
+                    setState(() => tabletExpanded = !tabletExpanded);
+                  } else {
+                    scaffold.currentState!.openDrawer();
+                  }
+                },
+              ),
+              title: Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Text(
-                    'OpenByte',
-                    style: TextStyle(fontWeight: FontWeight.w800),
-                  ),
-                  Text(
-                    service.admin ? 'ACADEMY · ADMIN' : 'ACADEMY',
-                    style: const TextStyle(fontSize: 10, letterSpacing: 2),
+                  const Icon(Icons.code, color: Color(0xff2563eb)),
+                  const SizedBox(width: 10),
+                  Flexible(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'OpenByte',
+                          style: TextStyle(fontWeight: FontWeight.w800),
+                        ),
+                        Text(
+                          service.admin ? 'ACADEMY · ADMIN' : 'ACADEMY',
+                          style: const TextStyle(
+                            fontSize: 10,
+                            letterSpacing: 2,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ),
+              actions: [
+                IconButton(
+                  tooltip: 'Search courses',
+                  onPressed: () => select('Courses'),
+                  icon: const Icon(Icons.search),
+                ),
+                IconButton(
+                  tooltip: 'Switch theme',
+                  onPressed: widget.onTheme,
+                  icon: const Icon(Icons.brightness_6_outlined),
+                ),
+                IconButton(
+                  tooltip: 'Profile',
+                  onPressed: () => select('Profile'),
+                  icon: const Icon(Icons.account_circle_outlined),
+                ),
+                const SizedBox(width: 8),
+              ],
             ),
-          ],
-        ),
-        actions: [
-          IconButton(
-            tooltip: 'Search courses',
-            onPressed: () => select('Courses'),
-            icon: const Icon(Icons.search),
-          ),
-          IconButton(
-            tooltip: 'Switch theme',
-            onPressed: widget.onTheme,
-            icon: const Icon(Icons.brightness_6_outlined),
-          ),
-          IconButton(
-            tooltip: 'Profile',
-            onPressed: () => select('Profile'),
-            icon: const Icon(Icons.account_circle_outlined),
-          ),
-          const SizedBox(width: 8),
-        ],
-      ),
       body: Row(
         children: [
-          if (wide && expanded && !focus)
-            SizedBox(width: 224, child: navigation()),
+          if (tablet && !focus)
+            SizedBox(
+              width: (wide ? expanded : tabletExpanded) ? 224 : 80,
+              child: navigation(labels: wide ? expanded : tabletExpanded),
+            ),
           Expanded(
             child: SingleChildScrollView(
               padding: EdgeInsets.all(tablet ? 32 : 20),
@@ -239,6 +268,10 @@ class _WorkspaceState extends State<Workspace> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      if (PlatformService.setupPreview)
+                        const Notice(
+                          'Setup preview: explore the interface and editor. Sign-in, saved learning, administration, notifications and Python execution are not enabled. No courses or account data are included.',
+                        ),
                       if (!service.ready)
                         const Notice(
                           'Service setup is pending. The catalog is empty until a course is explicitly published.',
@@ -262,7 +295,7 @@ class _WorkspaceState extends State<Workspace> {
                         ),
                         const SizedBox(height: 20),
                         FilledButton(
-                          onPressed: service.busy
+                          onPressed: service.busy || !service.ready
                               ? null
                               : () => action(
                                   service.user == null
@@ -276,7 +309,12 @@ class _WorkspaceState extends State<Workspace> {
                           ),
                         ),
                       ] else
-                        content(),
+                        KeyedSubtree(
+                          key: ValueKey(
+                            '${service.user?.uid ?? 'guest'}-$page',
+                          ),
+                          child: content(),
+                        ),
                     ],
                   ),
                 ),
@@ -303,6 +341,28 @@ class _WorkspaceState extends State<Workspace> {
             const SizedBox(height: 8),
             const Text('Your free path to real-world tech skills.'),
             const SizedBox(height: 28),
+            Wrap(
+              spacing: 12,
+              runSpacing: 12,
+              children: [
+                ActionChip(
+                  avatar: const Icon(Icons.code),
+                  label: const Text('Open the editor'),
+                  onPressed: () => select('Playground'),
+                ),
+                ActionChip(
+                  avatar: const Icon(Icons.help_outline),
+                  label: const Text('How this platform works'),
+                  onPressed: () => select('Help'),
+                ),
+                ActionChip(
+                  avatar: const Icon(Icons.privacy_tip_outlined),
+                  label: const Text('Privacy & settings'),
+                  onPressed: () => select('Settings'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 20),
             Container(
               padding: const EdgeInsets.all(24),
               decoration: BoxDecoration(
@@ -334,6 +394,8 @@ class _WorkspaceState extends State<Workspace> {
               ),
             ),
             const SizedBox(height: 28),
+            LearningDashboard(service: service),
+            const SizedBox(height: 20),
             if (service.user != null) ...[
               ResumeCard(service: service),
               const SizedBox(height: 20),
@@ -355,7 +417,16 @@ class _WorkspaceState extends State<Workspace> {
         return Playground(
           focus: focus,
           onFocus: () => setState(() => focus = !focus),
+          themeId: service.learningSnapshot?['activeTheme'] as String?,
         );
+      case 'Insights':
+        return LearningDashboard(service: service);
+      case 'Quests':
+        return LearningDashboard(service: service, questsOnly: true);
+      case 'Weekly leaderboard':
+        return WeeklyLeaderboard(service: service);
+      case 'Gem shop':
+        return GemShop(service: service);
       case 'Progress':
       case 'Achievements':
       case 'Bookmarks':
@@ -380,7 +451,7 @@ class _WorkspaceState extends State<Workspace> {
             const Text('Your profile is private. No public student directory.'),
             const SizedBox(height: 20),
             FilledButton(
-              onPressed: service.busy
+              onPressed: service.busy || !service.ready
                   ? null
                   : () => action(
                       service.user == null ? service.signIn : service.signOut,
@@ -528,6 +599,78 @@ class _WorkspaceState extends State<Workspace> {
         );
       case 'Prompt creator':
         return const PromptCreator();
+      case 'Reward policy':
+        return RewardPolicyEditor(service: service);
+      case 'Help':
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Make your next byte count.',
+              style: Theme.of(context).textTheme.headlineMedium,
+            ),
+            const SizedBox(height: 12),
+            const Text(
+              'Explore the workspace now. Published courses and account features appear after setup is complete.',
+            ),
+            const SizedBox(height: 20),
+            const ExpansionTile(
+              title: Text('Learning as a guest'),
+              children: [
+                Padding(
+                  padding: EdgeInsets.all(16),
+                  child: Text(
+                    'Guest practice is temporary. Your code, answers, progress, XP and bookmarks are not saved. Sign in before starting if you want learning records to sync.',
+                  ),
+                ),
+              ],
+            ),
+            const ExpansionTile(
+              title: Text('Using the editor'),
+              children: [
+                Padding(
+                  padding: EdgeInsets.all(16),
+                  child: Text(
+                    'Write Python and standard input, use focus mode for more space, and Reset to clear the editor. Run and Stop stay disabled until secure execution has been verified. No execution output is simulated.',
+                  ),
+                ),
+              ],
+            ),
+            const ExpansionTile(
+              title: Text('Courses and certificates'),
+              children: [
+                Padding(
+                  padding: EdgeInsets.all(16),
+                  child: Text(
+                    'The catalog only shows explicitly published course versions. Certificates require a verified server-graded final exam; they do not claim formal accreditation. There are no real courses in this preview.',
+                  ),
+                ),
+              ],
+            ),
+            const ExpansionTile(
+              title: Text('Getting around'),
+              children: [
+                Padding(
+                  padding: EdgeInsets.all(16),
+                  child: Text(
+                    'Use the menu on phones. Tablets and desktops have a collapsible navigation rail. Search opens the course catalog. The theme button switches light and dark appearance.',
+                  ),
+                ),
+              ],
+            ),
+            const ExpansionTile(
+              title: Text('Your account and privacy'),
+              children: [
+                Padding(
+                  padding: EdgeInsets.all(16),
+                  child: Text(
+                    'Profiles are private, notifications require opt-in, and the app does not initialize Analytics or advertising. Account deletion is available in Settings after sign-in and backend setup.',
+                  ),
+                ),
+              ],
+            ),
+          ],
+        );
       case 'Course manager':
         return CourseManager(service: service);
       case 'User lookup':
@@ -654,7 +797,9 @@ class _WorkspaceState extends State<Workspace> {
       ),
       const SizedBox(height: 20),
       FilledButton(
-        onPressed: () => action(service.signIn),
+        onPressed: service.ready && !service.busy
+            ? () => action(service.signIn)
+            : null,
         child: const Text('Sign in with Google'),
       ),
     ],
@@ -662,6 +807,11 @@ class _WorkspaceState extends State<Workspace> {
 }
 
 IconData iconFor(String name) => switch (name) {
+  'Insights' => Icons.insights_outlined,
+  'Quests' => Icons.flag_outlined,
+  'Weekly leaderboard' => Icons.leaderboard_outlined,
+  'Gem shop' => Icons.diamond_outlined,
+  'Reward policy' => Icons.tune,
   'Dashboard' => Icons.dashboard_outlined,
   'Courses' => Icons.school_outlined,
   'Playground' => Icons.code,
@@ -1130,7 +1280,8 @@ class _CourseScreenState extends State<CourseScreen> {
 class Playground extends StatefulWidget {
   final bool focus;
   final VoidCallback? onFocus;
-  const Playground({super.key, this.focus = false, this.onFocus});
+  final String? themeId;
+  const Playground({super.key, this.focus = false, this.onFocus, this.themeId});
   @override
   State<Playground> createState() => _PlaygroundState();
 }
@@ -1169,8 +1320,18 @@ class _PlaygroundState extends State<Playground> {
             minLines: 10,
             maxLines: 24,
             maxLength: 16000,
-            style: const TextStyle(fontFamily: 'monospace', fontSize: 15),
-            decoration: const InputDecoration(
+            style: TextStyle(
+              fontFamily: 'monospace',
+              fontSize: 15,
+              color: widget.themeId == null ? null : const Color(0xffdbeafe),
+            ),
+            decoration: InputDecoration(
+              filled: widget.themeId != null,
+              fillColor: widget.themeId == 'ocean-editor'
+                  ? const Color(0xff082f49)
+                  : widget.themeId == 'midnight-editor'
+                  ? const Color(0xff1e1635)
+                  : null,
               labelText: 'Python code',
               alignLabelWithHint: true,
             ),
@@ -1309,6 +1470,7 @@ class _CourseManagerState extends State<CourseManager> {
   String status = '';
   bool busy = false;
   int revision = 0;
+  String selectedCourse = '';
   Future<void> upload() async {
     setState(() => busy = true);
     try {
@@ -1360,13 +1522,38 @@ class _CourseManagerState extends State<CourseManager> {
         ),
       ),
       if (status.isNotEmpty) Notice(status),
+      const SizedBox(height: 20),
+      DraftWorkbench(
+        service: widget.service,
+        initialCourse: selectedCourse,
+        onPreview: (courseId, versionId) async {
+          final version = await widget.service.version(courseId, versionId);
+          if (context.mounted) {
+            await Navigator.push(
+              context,
+              MaterialPageRoute<void>(
+                builder: (_) => CourseScreen(
+                  service: widget.service,
+                  course: {'id': courseId, 'title': version['title']},
+                  previewVersion: versionId,
+                ),
+              ),
+            );
+          }
+        },
+      ),
       RemoteView(
         key: ValueKey(revision),
         load: () => widget.service.call('adminSummary', {}),
         builder: (d) => Column(
           children: [
             ...((d['courses'] ?? []) as List).map(
-              (c) => ListTile(title: Text(c['title']), subtitle: Text(c['id'])),
+              (c) => ListTile(
+                title: Text(c['title']),
+                subtitle: Text(c['id']),
+                trailing: const Icon(Icons.history),
+                onTap: () => setState(() => selectedCourse = c['id']),
+              ),
             ),
           ],
         ),
@@ -1677,8 +1864,8 @@ class LearningRecords extends StatelessWidget {
                         Text(
                           '${d['completed']?.length ?? 0} lessons · ${d['xp'] ?? 0} XP · ${d['streak'] ?? 0} day streak',
                         ),
-                        const Text(
-                          'UTC daily activity. Rewards follow policy v1.',
+                        Text(
+                          'UTC daily activity. Last awarded under policy v${d['policyVersion'] ?? 1}.',
                         ),
                       ],
                       if (page == 'Achievements')

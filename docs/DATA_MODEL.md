@@ -1,5 +1,21 @@
 # Data model and access boundaries (schema v1)
 
+## 2026-11-29 learning/reward extension
+
+See `LEARNING_REWARDS.md` for reward and migration semantics. All new paths below are server-only under default-deny rules, including for owner client reads. Responses are allowlisted by the trusted API.
+
+| Path | Purpose |
+| --- | --- |
+| `users/{uid}/game/state` | Global totals, wallet, streak, goals, current week, bounded history, equipped items and quest claims |
+| `users/{uid}/activityDays/{utcDay}` | Per-day lesson/XP/gem aggregates |
+| `users/{uid}/inventory/{item}` | Owned cosmetics and purchase metadata |
+| `users/{uid}/shopRequests/{requestId}` | Idempotent purchase result; retained until account deletion |
+| `users/{uid}/leaderboardWeeks/{monday}` | Membership index for resumable deletion |
+| `leaderboards/{monday}/entries/{hashedUid}` | Private weekly XP, generated alias and cosmetic badge |
+| `config/rewards`, `rewardPolicies/{version}` | Current policy and immutable policy history |
+
+A new completion additionally reads policy/global state/day aggregate and writes global/day state; opted-in learners also write ranking/membership. First-use bounded migration reads up to 101 old progress documents. Previous three-read/one-write estimate below is historical and no longer complete. All usage shares the existing Spark quota; production measurement and abuse-budget review remain required.
+
 Firestore is the source of truth. Rules and APIs enforce distinct boundaries; Firebase Admin SDK bypasses rules. Never assume public-document fields can be redacted by rules.
 
 | Path | Data | Read | Write |
@@ -43,6 +59,6 @@ Version IDs and stable lesson IDs never mutate. Changing content creates a new v
 
 Rate-limit records expire logically and require manual cleanup; no paid TTL service. `scripts/cleanup-retention.mjs` deletes <=200 expired rate/notification/audit documents per run. Notifications metadata: 30 days; audit: 90 days; learning records remain until account deletion. Run cleanup manually, repeatedly if it reports 200. No scheduler is created automatically. Account deletion records a server-only request, disables and revokes the account first, removes activity in bounded pages (up to 50 per query), and then removes the Auth identity. Larger/interrupted requests can be resumed by the provisioned owner. Completed request tombstones are removed by manual retention cleanup after 30 days. Load/interruption behavior still needs final review. No secrets/tokens/request bodies are written to audit logs.
 
-Default policy v1: 10XP per distinct lesson/course, UTC day streaks on first new completion of the day, lesson-count achievements at 1/10/50. These currently live in the trusted policy logic, not client totals. Policy editing/version migration UI is not yet implemented.
+Default policy v1: 10XP per distinct lesson/course, UTC day streaks and lesson-count achievements at 1/10/50. Owner policy editing and conflict detection are implemented; earned records are never retroactively recalculated. Global daily caps/quests follow `LEARNING_REWARDS.md`.
 
 Composite course/version document IDs use `~`, which is excluded from both ID character sets, to avoid ambiguous underscore concatenation. Exam counters use a hash of a JSON tuple. This is an initial unpublished schema decision, not a migration of production data.

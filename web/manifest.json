@@ -1,11 +1,11 @@
 {
-    "name": "openbyteacademy",
-    "short_name": "openbyteacademy",
+    "name": "OpenByteAcademy",
+    "short_name": "OpenByte",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",
     "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "description": "Learn programming and track your progress with OpenByteAcademy.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

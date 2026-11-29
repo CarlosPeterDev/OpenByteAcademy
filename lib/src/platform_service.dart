@@ -15,12 +15,15 @@ class PlatformService extends ChangeNotifier {
   bool owner = false;
   bool busy = false;
   bool _pushOptedIn = false;
+  Map<String, dynamic>? learningSnapshot;
   final requestIds = PendingRequestIds();
   StreamSubscription<String>? _refresh;
   String? error;
   User? get user => ready ? FirebaseAuth.instance.currentUser : null;
   static const apiOrigin = String.fromEnvironment('API_ORIGIN');
-  static const configured = bool.fromEnvironment('FIREBASE_CONFIGURED');
+  static const setupPreview = bool.fromEnvironment('SETUP_PREVIEW');
+  static const configured =
+      bool.fromEnvironment('FIREBASE_CONFIGURED') && !setupPreview;
   final bool admin;
   PlatformService({required this.admin});
   Future<void> initialize() async {
@@ -73,6 +76,7 @@ class PlatformService extends ChangeNotifier {
 
   Future<void> refreshIdentity() async {
     owner = false;
+    learningSnapshot = null;
     if (user == null) return;
     try {
       if (admin) {
@@ -132,6 +136,7 @@ class PlatformService extends ChangeNotifier {
       }
     }
     _pushOptedIn = false;
+    learningSnapshot = null;
     requestIds.clear();
     if (ready) await FirebaseAuth.instance.signOut();
     owner = false;
@@ -285,7 +290,9 @@ class PlatformService extends ChangeNotifier {
 class PendingRequestIds {
   final _pending = <String, String>{};
   String begin(String operation, Map<String, dynamic> data) {
-    if (!{'notify', 'startExam'}.contains(operation)) return const Uuid().v4();
+    if (!{'notify', 'startExam', 'buyItem'}.contains(operation)) {
+      return const Uuid().v4();
+    }
     final key = '$operation:${jsonEncode(data)}';
     if (_pending.length >= 20 && !_pending.containsKey(key)) {
       _pending.remove(_pending.keys.first);

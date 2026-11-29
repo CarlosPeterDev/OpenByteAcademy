@@ -5,11 +5,16 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:openbyteacademy/src/app.dart';
 import 'package:openbyteacademy/src/platform_service.dart';
 import 'package:openbyteacademy/src/blocks.dart';
+import 'package:openbyteacademy/src/learning_hub.dart';
 
 void main() {
   testWidgets(
     'guest sees empty catalog, disclosure and responsive navigation',
     (tester) async {
+      tester.view.physicalSize = const Size(390, 1100);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
       await tester.pumpWidget(
         AcademyApp(service: PlatformService(admin: false)),
       );
@@ -21,7 +26,7 @@ void main() {
       );
       await tester.tap(find.byTooltip('Toggle navigation'));
       await tester.pumpAndSettle();
-      expect(find.text('Certificates'), findsOneWidget);
+      expect(find.text('Courses'), findsWidgets);
       expect(tester.takeException(), isNull);
     },
   );
@@ -129,5 +134,85 @@ void main() {
     expect(ids.begin('startExam', {'courseId': 'synthetic'}), exam);
     ids.clear();
     expect(ids.begin('startExam', {'courseId': 'synthetic'}), isNot(exam));
+    final shop = ids.begin('buyItem', {
+      'itemId': 'midnight-editor',
+      'expectedPrice': 40,
+    });
+    expect(
+      ids.begin('buyItem', {'itemId': 'midnight-editor', 'expectedPrice': 40}),
+      shop,
+    );
   });
+
+  testWidgets('guest shop shows real catalog but cannot spend or equip', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: GemShop(service: PlatformService(admin: false)),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('40 gems'), findsOneWidget);
+    expect(find.text('Sign-in required'), findsNWidgets(5));
+    for (final button in tester.widgetList<FilledButton>(
+      find.byType(FilledButton),
+    )) {
+      expect(button.onPressed, isNull);
+    }
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('guest rankings contain no invented learner records', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: WeeklyLeaderboard(service: PlatformService(admin: false)),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('no preview players'), findsOneWidget);
+    expect(find.byType(SwitchListTile), findsNothing);
+    expect(find.textContaining('Coder-'), findsNothing);
+  });
+
+  testWidgets('tablet rail collapses and editor focus hides navigation', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(834, 1100);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(AcademyApp(service: PlatformService(admin: false)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Playground'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Toggle focus mode'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Toggle navigation'), findsNothing);
+    expect(find.byTooltip('Dashboard'), findsNothing);
+    await tester.tap(find.byTooltip('Toggle focus mode'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Toggle navigation'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  test(
+    'sign-out clears local per-account cosmetic and learning snapshot',
+    () async {
+      final service = PlatformService(admin: false);
+      service.learningSnapshot = {'gems': 100, 'activeTheme': 'ocean-editor'};
+      await service.signOut();
+      expect(service.learningSnapshot, isNull);
+    },
+  );
 }

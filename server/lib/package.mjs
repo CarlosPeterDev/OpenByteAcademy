@@ -8,6 +8,22 @@ import { createHash } from 'node:crypto';
 import { fail, exact, id, text } from './security.mjs';
 import { validateBlock } from './content.mjs';
 export const LIMITS = Object.freeze({ zip: 1000000, expanded: 3000000, files: 120, file: 200000, lessons: 80 });
+export function readDraftFiles(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) fail(400, 'INVALID_DRAFT_FILES');
+  const entries = Object.entries(value);
+  if (!entries.length || entries.length > LIMITS.files) fail(400, 'FILE_LIMIT');
+  let total = 0;
+  for (const [path, content] of entries) {
+    if (!/^(manifest\.json|lessons\/[a-zA-Z0-9_-]+\.json)$/.test(path)) fail(400, 'UNSAFE_FILE_PATH');
+    const size = Buffer.byteLength(JSON.stringify(content), 'utf8');
+    total += size;
+    if (size > LIMITS.file || total > LIMITS.zip) fail(400, 'DRAFT_SIZE_LIMIT');
+  }
+  entries.sort(([a], [b]) => a.localeCompare(b));
+  const validated=validatePackage(new Map(entries));
+  const canonical=v=>Array.isArray(v)?v.map(canonical):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,canonical(v[k])])):v;
+  return { ...validated, checksum: createHash('sha256').update(JSON.stringify(canonical(entries))).digest('hex') };
+}
 export function validatePackage(files) {
   const manifest = files.get('manifest.json');
   if(!manifestSchema(manifest))fail(400,'SCHEMA_MANIFEST');

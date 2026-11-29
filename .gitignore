@@ -65,3 +65,5 @@ firestore-debug.log
 .vercel/
 releases/
 dist/
+preview-dist/
+preview-release/

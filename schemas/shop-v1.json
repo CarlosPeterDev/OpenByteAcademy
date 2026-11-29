@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "currency": "earned gems",
+  "items": [
+    {"id":"midnight-editor","title":"Midnight editor","description":"A dark violet appearance for your editor.","price":40,"kind":"editorTheme"},
+    {"id":"ocean-editor","title":"Ocean editor","description":"A deep blue appearance for your editor.","price":60,"kind":"editorTheme"},
+    {"id":"byte-badge","title":"Byte badge","description":"A code badge beside your generated league alias.","price":30,"kind":"badge"},
+    {"id":"orbit-badge","title":"Orbit badge","description":"A planet badge beside your generated league alias.","price":80,"kind":"badge"},
+    {"id":"rest-day","title":"Rest-day token","description":"Protect your global streak for one missed UTC day. Hold up to two.","price":30,"kind":"restDay"}
+  ]
+}

@@ -1,4 +1,5 @@
 import { FieldValue } from 'firebase-admin/firestore';
+import { removeLeaderboardEntries } from './gamification.mjs';
 // Bounded and resumable: disabled accounts can be cleaned by the bound owner.
 export async function cleanAccount(svc,uid){
   const {db,auth}=svc;
@@ -11,7 +12,8 @@ export async function cleanAccount(svc,uid){
     await db.runTransaction(async t=>{const prev=await t.get(r.ref);const course=r.ref.parent.parent?.id;if(!course){t.delete(r.ref);return;}const cat=db.doc(`catalog/${course}`);const stats=db.doc(`ratingStats/${course}`);const [c,summary]=await Promise.all([t.get(cat),t.get(stats)]);if(prev.exists){const updated={ratingSum:Math.max(0,(summary.data()?.ratingSum??0)-(prev.data().value??0)),ratingCount:Math.max(0,(summary.data()?.ratingCount??0)-1)};t.set(stats,updated);if(c.exists)t.update(cat,updated);}t.delete(r.ref);});
   }
   if(ratings.size===50)return {status:'pending_owner_cleanup'};
-  for(const name of ['progress','bookmarks','certificates','devices','preferences','notifications']){
+  if(await removeLeaderboardEntries(db,uid))return {status:'pending_owner_cleanup'};
+  for(const name of ['progress','bookmarks','certificates','devices','preferences','notifications','game','activityDays','inventory','shopRequests']){
     if(await remove(db.collection(`users/${uid}/${name}`)))return {status:'pending_owner_cleanup'};
   }
   if(await remove(db.collection(`testerGrants/${uid}/versions`)))return {status:'pending_owner_cleanup'};

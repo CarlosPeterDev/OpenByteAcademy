@@ -64,4 +64,76 @@ test('notifications reserve IDs before provider sends and never retry ambiguous 
  await assert.rejects(()=>operate('notify',data,uncertain,'synthetic-owner',{emulator:true,requestId:'notify-uncertain'}));
  const retry=await operate('notify',data,uncertain,'synthetic-owner',{emulator:true,requestId:'notify-uncertain'});assert.equal(retry.status,'already_accepted_or_uncertain');assert.equal(sends,2);
 });
+test('owner JSON authoring creates private immutable versions, supports clone/history and explicit restore',async()=>{
+ const manifest=JSON.parse(await readFile('fixtures/valid/manifest.json','utf8'));manifest.courseId='synthetic-editor';manifest.versionId='draft-1';
+ const lesson=JSON.parse(await readFile('fixtures/valid/lessons/l1.json','utf8'));
+ const files={'manifest.json':manifest,'lessons/l1.json':lesson};
+ await call('saveDraft',{files});assert.equal((await call('saveDraft',{files})).reused,true);
+ assert.equal((await db.doc('catalog/synthetic-editor').get()).exists,false);
+ assert.equal((await db.doc('courses/synthetic-editor/versions/draft-1').get()).data().exam,undefined);
+ const source=await call('draftSource',{courseId:'synthetic-editor',versionId:'draft-1'});assert.equal(source.files['manifest.json'].exam.questions[0].correct,'A');
+ source.files['manifest.json'].versionId='draft-2';source.files['manifest.json'].title='Synthetic edited title';
+ await call('saveDraft',source);
+ source.files['manifest.json'].title='Attempted mutation';await assert.rejects(()=>call('saveDraft',source));
+ let history=await call('versions',{courseId:'synthetic-editor'});assert.equal(history.versions.length,2);assert.equal(history.versions.some(v=>v.published),false);
+ await call('publish',{courseId:'synthetic-editor',versionId:'draft-2',confirmed:true});
+ history=await call('versions',{courseId:'synthetic-editor'});assert.equal(history.versions.find(v=>v.id==='draft-2').published,true);
+ await call('publish',{courseId:'synthetic-editor',versionId:'draft-1',confirmed:true});
+ assert.equal((await db.doc('catalog/synthetic-editor').get()).data().publishedVersion,'draft-1');
+});
+test('version history paginates and reward-policy conflicts/retries preserve earned XP',async()=>{
+ const batch=db.batch();for(let i=0;i<23;i++)batch.set(db.doc(`courses/synthetic-many/versions/v${String(i).padStart(2,'0')}`),{title:'Synthetic',complete:true,lessonIds:['l1']});await batch.commit();
+ const first=await call('versions',{courseId:'synthetic-many'});const last=await call('versions',{courseId:'synthetic-many',after:first.next});
+ assert.equal(first.versions.length,20);assert.equal(last.versions.length,3);assert.equal(last.next,null);
+ const before=await call('completeLesson',{courseId:'synthetic-editor',versionId:'draft-1',lessonId:'l1'},'policy-student');assert.equal(before.xp,10);
+ const policy=await call('saveRewardPolicy',{expectedVersion:1,xpPerLesson:25,milestones:[1,2]});assert.equal(policy.version,2);
+ await assert.rejects(()=>call('saveRewardPolicy',{expectedVersion:1,xpPerLesson:30,milestones:[1]}));
+ assert.equal((await call('rewardPolicy',{})).version,2);
+ assert.equal((await call('completeLesson',{courseId:'synthetic-editor',versionId:'draft-1',lessonId:'l1'},'policy-student')).xp,10);
+ assert.equal((await call('completeLesson',{courseId:'synthetic-editor',versionId:'draft-1',lessonId:'l1'},'new-policy-student')).xp,25);
+});
+test('Google UID learning stats persist across courses; duplicate and forged completions do not mint gems',async()=>{
+ const data={courseId:'synthetic-editor',versionId:'draft-1',lessonId:'l1'};
+ const before=await call('learningStats',{},'game-student');assert.equal(before.totalXp,0);
+ await call('completeLesson',data,'game-student');const first=await call('learningStats',{},'game-student');
+ assert.equal(first.totalXp,25);assert.equal(first.gems,7);assert.equal(first.totalLessons,1);
+ await call('completeLesson',data,'game-student');
+ const retry=await call('learningStats',{},'game-student');assert.equal(retry.gems,7);assert.equal(retry.totalXp,25);
+ await assert.rejects(()=>call('completeLesson',{...data,xp:9999},'game-student'));
+ assert.equal((await call('learningStats',{},'other-game-user')).totalXp,0);
+});
+test('weekly rankings are opt-in, expose only aliases and XP, and disappear on opt-out',async()=>{
+ const who='ranked-student';
+ assert.equal((await call('weeklyLeaderboard',{},who)).joined,false);
+ await call('setLearningPreferences',{dailyGoal:1,weeklyGoal:5,leaderboardEnabled:true},who);
+ await call('completeLesson',{courseId:'synthetic-editor',versionId:'draft-1',lessonId:'l1'},who);
+ let board=await call('weeklyLeaderboard',{},who);assert.equal(board.rows.some(r=>r.isYou),true);
+ const row=board.rows.find(r=>r.isYou);assert.equal(row.uid,undefined);assert.equal(row.email,undefined);assert.match(row.alias,/^Coder-[0-9A-F]{8}$/);
+ await call('setLearningPreferences',{dailyGoal:1,weeklyGoal:5,leaderboardEnabled:false},who);
+ assert.equal((await call('weeklyLeaderboard',{},who)).rows.length,0);
+ await call('setLearningPreferences',{dailyGoal:1,weeklyGoal:5,leaderboardEnabled:true},'observer');
+ board=await call('weeklyLeaderboard',{},'observer');assert.equal(board.rows.some(r=>r.alias===row.alias),false);
+});
+test('shop rejects client prices and insufficient funds; concurrent retries charge once and equipment requires ownership',async()=>{
+ const who='shop-student';await call('learningStats',{},who);
+ await assert.rejects(()=>operate('buyItem',{itemId:'midnight-editor',expectedPrice:1},svc,who,{requestId:'price-forgery'}));
+ await assert.rejects(()=>operate('buyItem',{itemId:'midnight-editor',expectedPrice:40},svc,who,{requestId:'no-funds'}));
+ await assert.rejects(()=>call('equipItem',{itemId:'midnight-editor'},who));
+ await db.doc(`users/${who}/game/state`).update({gems:100}); // privileged synthetic fixture only
+ const purchase=()=>operate('buyItem',{itemId:'midnight-editor',expectedPrice:40},svc,who,{requestId:'same-purchase'});
+ const [one,two]=await Promise.all([purchase(),purchase()]);assert.deepEqual(one,two);
+ assert.equal((await call('learningStats',{},who)).gems,60);
+ await call('equipItem',{itemId:'midnight-editor'},who);assert.equal((await call('learningStats',{},who)).activeTheme,'midnight-editor');
+ const other=await operate('buyItem',{itemId:'midnight-editor',expectedPrice:40},svc,who,{requestId:'second-click'});assert.equal(other.status,'already_owned');
+ assert.equal((await call('learningStats',{},who)).gems,60);
+});
+test('account deletion removes ranking entries, inventory, quests, analytics and transaction records',async()=>{
+ const who='shop-student';await call('setLearningPreferences',{dailyGoal:1,weeklyGoal:5,leaderboardEnabled:true},who);
+ await call('completeLesson',{courseId:'synthetic-editor',versionId:'draft-1',lessonId:'l1'},who);
+ const rows=await db.collection(`users/${who}/leaderboardWeeks`).get();assert.equal(rows.size,1);
+ await call('deleteAccount',{confirmed:true},who);
+ for(const collection of ['game','activityDays','inventory','shopRequests','leaderboardWeeks'])assert.equal((await db.collection(`users/${who}/${collection}`).get()).empty,true);
+ const crypto=await import('node:crypto');const key=crypto.createHash('sha256').update(who).digest('hex');
+ assert.equal((await db.doc(`leaderboards/${rows.docs[0].id}/entries/${key}`).get()).exists,false);
+});
 test.after(()=>deleteApp(app));
