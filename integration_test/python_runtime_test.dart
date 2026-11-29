@@ -15,7 +15,7 @@ void main() {
       MaterialApp(
         home: Scaffold(
           body: SizedBox(
-            height: 850,
+            height: 420,
             child: WebViewWidget(controller: controller),
           ),
         ),
@@ -71,6 +71,15 @@ void main() {
       }
 
       await until('status', (text) => text == 'Ready', seconds: 55);
+      final controlsVisible = await controller.runJavaScriptReturningResult(
+        "(() => { const r=document.getElementById('run').getBoundingClientRect(); const c=document.getElementById('code').getBoundingClientRect(); return r.top>=0 && r.bottom<=innerHeight && r.right<=innerWidth && r.bottom<=c.top && document.documentElement.scrollWidth<=innerWidth; })()",
+      );
+      expect(
+        controlsVisible.toString(),
+        'true',
+        reason:
+            'Run must stay above the editor inside a compact mobile viewport.',
+      );
       await run(
         'import math\nprint(sum(i*i for i in range(10)))\nprint(math.sqrt(81))\nprint(input())',
         stdin: 'OpenByte Android\n',

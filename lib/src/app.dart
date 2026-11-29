@@ -314,55 +314,59 @@ class _WorkspaceState extends State<Workspace> {
               child: navigation(labels: wide ? expanded : tabletExpanded),
             ),
           Expanded(
-            child: SingleChildScrollView(
-              padding: EdgeInsets.all(tablet ? 32 : 20),
-              child: Align(
-                alignment: Alignment.topCenter,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 1200),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (service.error != null) Notice(service.error!),
-                      if (service.admin && !service.owner) ...[
-                        const SizedBox(height: 30),
-                        Text(
-                          service.user == null
-                              ? 'Owner sign-in'
-                              : 'Access denied',
-                          style: Theme.of(context).textTheme.headlineMedium,
-                        ),
-                        const SizedBox(height: 12),
-                        const Text(
-                          'Only the provisioned owner account can access administration.',
-                        ),
-                        const SizedBox(height: 20),
-                        FilledButton(
-                          onPressed: service.busy || !service.ready
-                              ? null
-                              : () => action(
+            child: page == 'Playground' && !service.admin
+                ? content()
+                : SingleChildScrollView(
+                    padding: EdgeInsets.all(tablet ? 32 : 20),
+                    child: Align(
+                      alignment: Alignment.topCenter,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 1200),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (service.error != null) Notice(service.error!),
+                            if (service.admin && !service.owner) ...[
+                              const SizedBox(height: 30),
+                              Text(
+                                service.user == null
+                                    ? 'Owner sign-in'
+                                    : 'Access denied',
+                                style: Theme.of(
+                                  context,
+                                ).textTheme.headlineMedium,
+                              ),
+                              const SizedBox(height: 12),
+                              const Text(
+                                'Only the provisioned owner account can access administration.',
+                              ),
+                              const SizedBox(height: 20),
+                              FilledButton(
+                                onPressed: service.busy || !service.ready
+                                    ? null
+                                    : () => action(
+                                        service.user == null
+                                            ? service.signIn
+                                            : service.signOut,
+                                      ),
+                                child: Text(
                                   service.user == null
-                                      ? service.signIn
-                                      : service.signOut,
+                                      ? 'Sign in with Google'
+                                      : 'Sign out',
                                 ),
-                          child: Text(
-                            service.user == null
-                                ? 'Sign in with Google'
-                                : 'Sign out',
-                          ),
+                              ),
+                            ] else
+                              KeyedSubtree(
+                                key: ValueKey(
+                                  '${service.user?.uid ?? 'guest'}-$page',
+                                ),
+                                child: content(),
+                              ),
+                          ],
                         ),
-                      ] else
-                        KeyedSubtree(
-                          key: ValueKey(
-                            '${service.user?.uid ?? 'guest'}-$page',
-                          ),
-                          child: content(),
-                        ),
-                    ],
+                      ),
+                    ),
                   ),
-                ),
-              ),
-            ),
           ),
         ],
       ),
@@ -1326,33 +1330,42 @@ class Playground extends StatelessWidget {
   final String? themeId;
   const Playground({super.key, this.focus = false, this.onFocus, this.themeId});
   @override
-  Widget build(BuildContext context) => Card(
-    clipBehavior: Clip.antiAlias,
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (onFocus != null)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 4, 0),
-            child: Row(
-              children: [
-                const Expanded(
-                  child: Text(
-                    'Python playground',
-                    style: TextStyle(fontWeight: FontWeight.w600),
-                  ),
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final height = constraints.hasBoundedHeight
+          ? constraints.maxHeight
+          : 620.0;
+      return SizedBox(
+        height: height,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (onFocus != null)
+              Padding(
+                padding: const EdgeInsets.only(left: 16, right: 4),
+                child: Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'Python playground',
+                        style: TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Toggle focus mode',
+                      onPressed: onFocus,
+                      icon: Icon(
+                        focus ? Icons.fullscreen_exit : Icons.fullscreen,
+                      ),
+                    ),
+                  ],
                 ),
-                IconButton(
-                  tooltip: 'Toggle focus mode',
-                  onPressed: onFocus,
-                  icon: Icon(focus ? Icons.fullscreen_exit : Icons.fullscreen),
-                ),
-              ],
-            ),
-          ),
-        PythonSurface(themeId: themeId),
-      ],
-    ),
+              ),
+            Expanded(child: PythonSurface(themeId: themeId)),
+          ],
+        ),
+      );
+    },
   );
 }
 

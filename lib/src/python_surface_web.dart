@@ -44,7 +44,7 @@ class _PythonSurfaceState extends State<PythonSurface> {
       '/',
     ).replace(fragment: 'theme=$theme&dark=${dark ? 1 : 0}').toString();
     if (frame.src != url) frame.src = url;
-    return SizedBox(height: 850, child: HtmlElementView(viewType: viewType));
+    return SizedBox.expand(child: HtmlElementView(viewType: viewType));
   }
 
   @override

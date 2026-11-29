@@ -224,6 +224,34 @@ void main() {
     expect(find.textContaining('Coder-'), findsNothing);
   });
 
+  testWidgets('mobile playground fills the body without a second page scroll', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 700);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(AcademyApp(service: PlatformService(admin: false)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Toggle navigation'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Playground').last);
+    await tester.pumpAndSettle();
+    final editor = find.byType(Playground);
+    expect(editor, findsOneWidget);
+    expect(
+      find.ancestor(of: editor, matching: find.byType(SingleChildScrollView)),
+      findsNothing,
+    );
+    expect(tester.getRect(editor).left, 0);
+    expect(tester.getSize(editor).width, 390);
+    expect(tester.getRect(editor).bottom, lessThanOrEqualTo(700));
+    await tester.tap(find.byTooltip('Toggle focus mode'));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(editor).top, 0);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('tablet rail collapses and editor focus hides navigation', (
     tester,
   ) async {

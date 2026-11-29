@@ -104,7 +104,7 @@ class _PythonSurfaceState extends State<PythonSurface> {
       loadedUrl = url;
       value.loadRequest(Uri.parse(url));
     }
-    return SizedBox(height: 850, child: WebViewWidget(controller: value));
+    return SizedBox.expand(child: WebViewWidget(controller: value));
   }
 
   @override
