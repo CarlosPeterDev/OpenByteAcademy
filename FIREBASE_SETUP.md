@@ -172,3 +172,7 @@ Stay on Phase 1. Configure Firebase privately and report only nonsecret readines
 - https://firebase.google.com/docs/projects/billing/firebase-pricing-plans
 - https://vercel.com/docs/plans/hobby
 - https://vercel.com/docs/functions/limitations
+
+### Google popup loader and CSP
+
+Firebase popup sign-in requires the Google API loader at `https://apis.google.com/js/api.js` and its modules on the same host. Keep the exact `https://apis.google.com` script source alongside the pinned FlutterFire loader hashes. Do not replace these with broad Google wildcards, `unsafe-inline`, or `unsafe-eval`. See [Firebase supported web environments](https://firebase.google.com/docs/web/environments-js-sdk).

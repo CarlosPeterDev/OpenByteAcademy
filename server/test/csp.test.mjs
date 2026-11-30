@@ -14,6 +14,10 @@ test('strict application CSP permits the pinned upstream SDK loader, not altered
  assert.ok(script.includes(hash(loader)));
  assert.ok(!script.includes(hash(loader.replace('firebase_core =','unapproved_loader ='))));
  assert.ok(script.includes('https://accounts.google.com/gsi/client'));
+ // Firebase popup/redirect auth loads the Google API loader and its iframe module.
+ assert.ok(script.split(/\s+/).includes('https://apis.google.com'));
+ assert.ok(!script.includes('https://*.google.com'));
+ assert.ok(!script.includes('https:;')); 
  assert.ok(csp.includes("frame-ancestors 'none'"));
  const lock=readFileSync(new URL('../../pubspec.lock',import.meta.url),'utf8');
  const block=lock.match(/\n  firebase_core_web:[\s\S]*?(?=\n  [a-zA-Z_]|$)/)?.[0]??'';
