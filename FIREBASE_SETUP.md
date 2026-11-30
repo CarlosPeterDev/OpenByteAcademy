@@ -100,7 +100,7 @@ Select the existing project ID explicitly. There is no `.firebaserc` default to 
 
 ## 4. Trusted backend credentials — never client-side
 
-Create a dedicated service account in Google Cloud IAM for this Firebase project. Grant only roles needed by implemented operations: Firebase Authentication Admin (user lookup/provision/revocation/deletion), Cloud Datastore User (Firestore), Firebase Cloud Messaging API Admin (send), and Firebase App Check Token Verifier (custom backend verification). Check the exact roles shown by IAM; do not grant Owner/Editor. Consider separating bootstrap and runtime credentials further before production.
+Create a dedicated service account in Google Cloud IAM for this Firebase project. Grant only roles needed by implemented operations: Firebase Authentication Admin (user lookup/provision/revocation/deletion), Cloud Datastore User (Firestore), and Firebase Cloud Messaging API Admin (send). The current backend uses ordinary App Check token verification; the App Check Token Verifier role is needed if token consumption/replay protection is introduced. Check the exact roles shown by IAM; do not grant Owner/Editor. Consider separating bootstrap and runtime credentials further before production.
 
 If Vercel workload identity is not configured, create a service account JSON key, upload its JSON **directly to Vercel encrypted environment variables**, and store an owner-run copy only in a secure secret store. Rotate/remove old keys after replacing them. Never upload the JSON to this repository or send it to an agent in chat. The Firebase Admin SDK automatically parses `FIREBASE_SERVICE_ACCOUNT_JSON` on the server. Vercel server environment variables must not use public prefixes or be passed as Dart defines.
 
@@ -132,7 +132,7 @@ Revoke access: run the same script with `--revoke`, then sign out. The Firestore
 
 ## 6. App Check rollout
 
-Firebase console → App Check → register both Android apps with **Play Integrity**, using release SHA-256 fingerprints. Register both web apps with reCAPTCHA v3 and their actual permitted domains; put the public site key in web config. Check provider quotas/eligibility in console; do not enable billing. Configure App Check token verification permission on the backend service account.
+Firebase console → App Check → both Android apps use **Play Integrity**, with their actual release SHA-256 fingerprints. Both existing web registrations show **Fraud Defense (reCAPTCHA Enterprise)**. The Flutter web client therefore uses `ReCaptchaEnterpriseProvider`; do not enable classic reCAPTCHA or recreate the registrations to match the old v3 code. Match each app's active public Enterprise site key to its `APP_CHECK_SITE_KEY`, restrict it to that product's actual hostname, and leave checkbox challenges off. No reCAPTCHA secret key is used by the Flutter client. Check provider quotas/eligibility in console; do not enable billing.
 
 Start with monitoring in a separate test setup, verify legitimate release installations and Google popup flows, then enforce Firestore (and Authentication where supported) in production. Never use a debug provider/token in production builds or publish a debug token. The current app deliberately uses Play Integrity, not a debug fallback. Emulator tests exercise rules independently; they do not prove Play Integrity acceptance of sideloaded APKs. Play Integrity eligibility for sideload/testing and device support must be verified on the owner's actual devices. Unsupported clients fail closed rather than silently disabling App Check.
 
@@ -148,7 +148,7 @@ Test opt-in, opt-out, foreground/background messages, Android notification permi
 
 ## 8. Vercel and GitHub setup
 
-See `docs/DEPLOYMENT.md` for exact projects, GitHub Secrets and signing. Student `openbyteacademy.vercel.app` and admin `openbyteacademy-admin.vercel.app` are assigned and verified by Vercel; neither has an application deployment yet. Hobby is for personal/noncommercial use only: the owner must confirm actual use qualifies. If it does not qualify, report the hosting blocker; do not enable a paid plan or evade terms.
+See `docs/DEPLOYMENT.md` for exact projects, GitHub Secrets and signing. Student `openbyteacademy.vercel.app` and admin `openbyteacademy-admin.vercel.app` already serve setup-disabled application deployments. A preview's permanent 503 stub is not the trusted API: backend staging must include `api/`, `server/lib/`, `schemas/`, the locked production dependencies and the reviewed Vercel headers. Keep `PLATFORM_ENABLED=false` and `APP_CHECK_REQUIRED=true` while deploying that API. A 503 `SETUP_REQUIRED` response proves the disabled gate, not live Firebase authentication or database access. Never include server source, credential files or environment files under `public/`. The isolated Python project must remain free of Firebase credentials and account APIs. Hobby is for personal/noncommercial use only: the owner must confirm actual use qualifies. If it does not qualify, report the hosting blocker; do not enable a paid plan or evade terms.
 
 Stay on Phase 1. Configure Firebase privately and report only nonsecret readiness details. Phase 2 requires owner confirmation **and** resolution of Phase 1 security/runtime/build blockers. Never set `PHASE2_READY` merely because a Firebase project exists. No automatic course generation/publication.
 
@@ -158,6 +158,7 @@ Stay on Phase 1. Configure Firebase privately and report only nonsecret readines
 - https://firebase.google.com/docs/auth/flutter/federated-auth
 - https://firebase.google.com/docs/auth/admin/custom-claims
 - https://firebase.google.com/docs/app-check/flutter/default-providers
+- https://firebase.google.com/docs/app-check/flutter/recaptcha-enterprise-provider
 - https://firebase.google.com/docs/cloud-messaging/flutter/client
 - https://firebase.google.com/docs/firestore/quotas
 - https://firebase.google.com/docs/projects/billing/firebase-pricing-plans

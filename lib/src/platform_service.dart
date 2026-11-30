@@ -40,15 +40,16 @@ class PlatformService extends ChangeNotifier {
           authDomain: String.fromEnvironment('FIREBASE_AUTH_DOMAIN'),
         ),
       );
-      // No Firestore disk persistence, including public course content.
-      FirebaseFirestore.instance.settings = const Settings(
-        persistenceEnabled: false,
-      );
       await FirebaseAppCheck.instance.activate(
-        providerWeb: ReCaptchaV3Provider(
+        providerWeb: ReCaptchaEnterpriseProvider(
           const String.fromEnvironment('APP_CHECK_SITE_KEY'),
         ),
         providerAndroid: const AndroidPlayIntegrityProvider(),
+      );
+      // Activate attestation before any product SDK uses Firebase services.
+      // No Firestore disk persistence, including public course content.
+      FirebaseFirestore.instance.settings = const Settings(
+        persistenceEnabled: false,
       );
       if (kIsWeb) {
         await FirebaseAuth.instance.setPersistence(Persistence.SESSION);
