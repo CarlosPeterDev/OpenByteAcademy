@@ -16,3 +16,17 @@ pre{min-height:64px;max-height:140px;padding:10px 12px}
 footer{margin:0;font-size:10px;line-height:1.4}.license{margin:0;font-size:10px}
 body.dark{background:#121314}
 @media(max-width:480px){main{padding:8px 12px;gap:6px}#code{min-height:100px;padding:12px;font-size:14px}.limits{width:auto;margin:0;font-size:10px}.toolbar button{padding:8px 12px;min-height:40px}.version{font-size:11px}header{gap:4px}#status{font-size:11px}pre{max-height:110px;min-height:54px}footer{font-size:10px}}
+
+/* Give results a useful default height and an optional dedicated output view. */
+#code{flex:1.2 0 160px}
+.output{flex:1 0 240px;min-height:240px;display:flex;flex-direction:column}
+.output-head{flex-shrink:0;gap:8px}
+.output-head #result{flex:1;min-width:100px;text-align:right}
+#expand-output{min-height:36px;padding:6px 10px;font-size:12px}
+pre{flex:1;min-height:180px;max-height:none}
+body.output-expanded #code,body.output-expanded .editor-foot,body.output-expanded details{display:none}
+body.output-expanded .output{flex:1 0 180px;min-height:180px}
+body.output-expanded pre{min-height:110px}
+body.dark{color-scheme:dark}
+body.dark #status,body.dark summary,body.dark .version,body.dark .editor-foot,body.dark .output-head span{color:#a3b4ce}
+@media(max-width:480px){#code{flex-basis:150px}.output{flex-basis:230px;min-height:230px}pre{min-height:165px;max-height:none}}

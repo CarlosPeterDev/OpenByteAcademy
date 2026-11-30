@@ -224,6 +224,59 @@ void main() {
     expect(find.textContaining('Coder-'), findsNothing);
   });
 
+  testWidgets(
+    'first open follows system theme and a manual choice overrides it',
+    (tester) async {
+      tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+      addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+      await tester.pumpWidget(
+        AcademyApp(service: PlatformService(admin: false)),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode,
+        ThemeMode.system,
+      );
+      expect(
+        Theme.of(tester.element(find.byType(Workspace))).brightness,
+        Brightness.dark,
+      );
+      await tester.tap(find.byTooltip('Switch theme'));
+      await tester.pumpAndSettle();
+      expect(
+        Theme.of(tester.element(find.byType(Workspace))).brightness,
+        Brightness.light,
+      );
+      tester.platformDispatcher.platformBrightnessTestValue = Brightness.light;
+      await tester.pumpAndSettle();
+      tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+      await tester.pumpAndSettle();
+      expect(
+        Theme.of(tester.element(find.byType(Workspace))).brightness,
+        Brightness.light,
+      );
+    },
+  );
+
+  testWidgets('untouched theme tracks system appearance changes', (
+    tester,
+  ) async {
+    tester.platformDispatcher.platformBrightnessTestValue = Brightness.light;
+    addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+    await tester.pumpWidget(AcademyApp(service: PlatformService(admin: false)));
+    await tester.pumpAndSettle();
+    expect(
+      Theme.of(tester.element(find.byType(Workspace))).brightness,
+      Brightness.light,
+    );
+    tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+    await tester.pumpAndSettle();
+    expect(
+      Theme.of(tester.element(find.byType(Workspace))).brightness,
+      Brightness.dark,
+    );
+  });
+
   testWidgets('mobile playground fills the body without a second page scroll', (
     tester,
   ) async {

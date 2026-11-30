@@ -23,7 +23,7 @@ class AcademyApp extends StatefulWidget {
 }
 
 class _AcademyAppState extends State<AcademyApp> {
-  ThemeMode mode = ThemeMode.light;
+  ThemeMode mode = ThemeMode.system;
   @override
   Widget build(BuildContext context) => MaterialApp(
     title: widget.service.admin ? 'OpenByteAcademy Admin' : 'OpenByteAcademy',
@@ -48,9 +48,14 @@ class _AcademyAppState extends State<AcademyApp> {
     ),
     home: Workspace(
       service: widget.service,
-      onTheme: () => setState(
-        () => mode = mode == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark,
-      ),
+      onTheme: () => setState(() {
+        final dark =
+            mode == ThemeMode.dark ||
+            (mode == ThemeMode.system &&
+                WidgetsBinding.instance.platformDispatcher.platformBrightness ==
+                    Brightness.dark);
+        mode = dark ? ThemeMode.light : ThemeMode.dark;
+      }),
     ),
   );
 }

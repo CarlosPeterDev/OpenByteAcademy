@@ -100,13 +100,51 @@ void main() {
       );
       expect(await read('output'), 'bounded\n');
       await run('import sys\nsys.stdout.write("x"*1000000)');
-      expect(await read('result'), contains('Output limit'));
-      await run('while True: pass');
-      expect(await read('status'), 'Timed out');
-      await controller.runJavaScript(
-        'document.getElementById("code").value="while True: pass";document.getElementById("run").click();',
+      expect(await read('result'), contains('Exited with code 0'));
+      expect(await read('result'), contains('Showing latest output'));
+      final outputFollows = await controller.runJavaScriptReturningResult(
+        "(() => { const o=document.getElementById('output'); return o.scrollTop+o.clientHeight>=o.scrollHeight-2; })()",
       );
-      await Future<void>.delayed(const Duration(milliseconds: 150));
+      expect(outputFollows.toString(), 'true');
+      await controller.runJavaScript(
+        'document.getElementById("expand-output").click();',
+      );
+      expect(
+        (await controller.runJavaScriptReturningResult(
+          'document.getElementById("expand-output").getAttribute("aria-pressed")',
+        )).toString(),
+        contains('true'),
+      );
+      await controller.runJavaScript(
+        'document.getElementById("expand-output").click();',
+      );
+      await run(
+        '#${'x' * 20000}\nprint(len(input()))',
+        stdin: '${'x' * 5000}\n',
+      );
+      expect(await read('output'), '5000\n');
+      final keyboardHints = await controller.runJavaScriptReturningResult(
+        "document.getElementById('code').getAttribute('autocapitalize')==='none' && document.getElementById('code').getAttribute('autocorrect')==='off' && !document.getElementById('code').hasAttribute('maxlength')",
+      );
+      expect(keyboardHints.toString(), 'true');
+      await controller.runJavaScript(
+        'document.getElementById("code").value="x=0\\nwhile True:\\n print(x)\\n x+=1";document.getElementById("run").click();',
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 5500));
+      expect(await read('status'), 'Running');
+      await controller.runJavaScript(
+        'document.getElementById("output").scrollTop=0;',
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 350));
+      final liveFollow = await controller.runJavaScriptReturningResult(
+        "(() => { const o=document.getElementById('output'); return o.scrollHeight>o.clientHeight && o.scrollTop+o.clientHeight>=o.scrollHeight-2; })()",
+      );
+      expect(
+        liveFollow.toString(),
+        'true',
+        reason:
+            'Each streaming update must follow the newest line automatically.',
+      );
       await controller.runJavaScript(
         'document.getElementById("stop").click();',
       );

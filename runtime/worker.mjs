@@ -1,13 +1,18 @@
 import {executePython} from './core.mjs';
+import {OutputBuffer} from './output-buffer.mjs';
 let started=false;
 self.onmessage=async({data})=>{
  if(started)return;started=true;
- let pending={stdout:'',stderr:''};
- const flush=()=>{for(const stream of ['stdout','stderr'])if(pending[stream]){self.postMessage({type:'output',stream,text:pending[stream]});pending[stream]='';}};
+ const pending=new OutputBuffer();let lastFlush=performance.now();
+ const flush=()=>{if(pending.text){self.postMessage({type:'output',...pending.take()});lastFlush=performance.now();}};
  try{
-  const result=await executePython(data.module,data.code,data.stdin,(stream,text)=>{pending[stream]+=text;if(pending[stream].length>=4096)flush();});
-  flush();
-  self.postMessage({type:'done',...result});
+  const result=await executePython(data.module,data.code,data.stdin,(_stream,text,truncated)=>{
+   pending.append(text,truncated);
+   // WASI execution is synchronous: throttle here so print loops cannot flood
+   // the browser message queue. Completion always flushes even a short run.
+   if(performance.now()-lastFlush>=100)flush();
+  });
+  flush();self.postMessage({type:'done',...result});
  }catch(error){flush();self.postMessage({type:'error',message:error instanceof Error?error.message:'Execution failed.'});}
  finally{self.close();}
 };
