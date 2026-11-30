@@ -1,0 +1,106 @@
+name: Configured release and hosting (owner gate)
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: production-release
+  cancel-in-progress: false
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main' && vars.PHASE2_READY == 'true'
+    environment: production
+    timeout-minutes: 35
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Guard private admin release destination
+        env:
+          REPOSITORY_PRIVATE: ${{ github.event.repository.private }}
+        run: |
+          if [ "$REPOSITORY_PRIVATE" != "true" ]; then
+            echo "Release blocked: admin binaries require an owner-approved private destination. Keep PHASE2_READY disabled until the repository is private or an approved private publication flow is implemented."
+            exit 1
+          fi
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24'
+          cache: npm
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
+        with:
+          flutter-version: '3.50.0'
+          channel: stable
+          cache: true
+      - name: Repeat release gates on this exact commit
+        run: |
+          npm ci --ignore-scripts
+          npm audit --audit-level=high
+          npm run audit:secrets
+          npm test
+          npm run test:rules
+          flutter pub get --enforce-lockfile
+          flutter analyze
+          flutter test
+      - name: Restore owner-provided signing and public configuration
+        env:
+          STUDENT_KEYSTORE_B64: ${{ secrets.STUDENT_ANDROID_KEYSTORE_B64 }}
+          STUDENT_KEYSTORE_PASSWORD: ${{ secrets.STUDENT_ANDROID_KEYSTORE_PASSWORD }}
+          STUDENT_KEY_PASSWORD: ${{ secrets.STUDENT_ANDROID_KEY_PASSWORD }}
+          STUDENT_KEY_ALIAS: ${{ secrets.STUDENT_ANDROID_KEY_ALIAS }}
+          ADMIN_KEYSTORE_B64: ${{ secrets.ADMIN_ANDROID_KEYSTORE_B64 }}
+          ADMIN_KEYSTORE_PASSWORD: ${{ secrets.ADMIN_ANDROID_KEYSTORE_PASSWORD }}
+          ADMIN_KEY_PASSWORD: ${{ secrets.ADMIN_ANDROID_KEY_PASSWORD }}
+          ADMIN_KEY_ALIAS: ${{ secrets.ADMIN_ANDROID_KEY_ALIAS }}
+          STUDENT_ANDROID: ${{ secrets.STUDENT_ANDROID_CONFIG_JSON }}
+          ADMIN_ANDROID: ${{ secrets.ADMIN_ANDROID_CONFIG_JSON }}
+          STUDENT_WEB: ${{ secrets.STUDENT_WEB_CONFIG_JSON }}
+          ADMIN_WEB: ${{ secrets.ADMIN_WEB_CONFIG_JSON }}
+          STUDENT_SERVICES: ${{ secrets.STUDENT_GOOGLE_SERVICES_JSON }}
+          ADMIN_SERVICES: ${{ secrets.ADMIN_GOOGLE_SERVICES_JSON }}
+        run: node scripts/restore-ci-config.mjs
+      - name: Signed Android outputs
+        run: |
+          mkdir -p releases
+          flutter build apk --release --flavor student -t lib/main_student.dart --build-number=${{ github.run_number }} --dart-define-from-file=config/student-android.json
+          cp build/app/outputs/flutter-apk/app-student-release.apk releases/OpenByteAcademy-student.apk
+          flutter build appbundle --release --flavor student -t lib/main_student.dart --build-number=${{ github.run_number }} --dart-define-from-file=config/student-android.json
+          cp build/app/outputs/bundle/studentRelease/app-student-release.aab releases/OpenByteAcademy-student.aab
+          flutter build apk --release --flavor admin -t lib/main_admin.dart --build-number=${{ github.run_number }} --dart-define-from-file=config/admin-android.json
+          flutter build appbundle --release --flavor admin -t lib/main_admin.dart --build-number=${{ github.run_number }} --dart-define-from-file=config/admin-android.json
+      - name: Private admin release assets only
+        if: github.event.repository.private == true
+        run: |
+          cp build/app/outputs/flutter-apk/app-admin-release.apk releases/OpenByteAcademy-admin.apk
+          cp build/app/outputs/bundle/adminRelease/app-admin-release.aab releases/OpenByteAcademy-admin.aab
+      - name: Build independent web targets
+        run: |
+          flutter build web --release -t lib/main_student.dart --dart-define-from-file=config/student-web.json --no-web-resources-cdn
+          node scripts/prepare-web.mjs student
+          flutter build web --release -t lib/main_admin.dart --dart-define-from-file=config/admin-web.json --no-web-resources-cdn
+          node scripts/prepare-web.mjs admin
+      - name: Deploy both reviewed web outputs
+        if: vars.HOSTING_VERIFIED == 'true'
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          STUDENT_PROJECT_ID: ${{ secrets.VERCEL_STUDENT_PROJECT_ID }}
+          ADMIN_PROJECT_ID: ${{ secrets.VERCEL_ADMIN_PROJECT_ID }}
+        run: node scripts/deploy-web.mjs
+      - name: Separate release assets with checksums and Latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd releases
+          sha256sum *.apk *.aab > SHA256SUMS.txt
+          gh release create "v0.1.${{ github.run_number }}" *.apk *.aab SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --latest --title "OpenByteAcademy 0.1.${{ github.run_number }}" --notes "Signed builds from $GITHUB_SHA. Version 0.1.0, build ${{ github.run_number }}. No course content bundled. Admin assets are omitted when the repository is public."
+      - name: Remove signing material
+        if: always()
+        run: rm -f android/student-upload.jks android/admin-upload.jks android/student-key.properties android/admin-key.properties

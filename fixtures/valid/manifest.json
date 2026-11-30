@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 1,
+  "courseId": "synthetic-only",
+  "versionId": "v1",
+  "title": "Synthetic test fixture",
+  "summary": "Not published. Emulator tests only.",
+  "scope": "Renderer test coverage",
+  "language": "python",
+  "synthetic": true,
+  "modules": [
+    {
+      "id": "m1",
+      "title": "Synthetic",
+      "lessons": [
+        "lessons/l1.json"
+      ]
+    }
+  ],
+  "projects": [
+    {
+      "id": "p1",
+      "title": "Synthetic project",
+      "brief": "Test only."
+    }
+  ],
+  "exam": {
+    "durationMinutes": 5,
+    "passPercent": 70,
+    "maxAttempts": 2,
+    "questions": [
+      {
+        "id": "q1",
+        "prompt": "Choose A",
+        "options": [
+          "A",
+          "B"
+        ],
+        "correct": "A"
+      }
+    ]
+  },
+  "sources": []
+}

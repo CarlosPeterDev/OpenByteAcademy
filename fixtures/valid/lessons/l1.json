@@ -1,0 +1,156 @@
+{
+  "id": "l1",
+  "title": "Synthetic renderer test",
+  "blocks": [
+    {
+      "id": "text",
+      "type": "markdown",
+      "text": "Synthetic renderer fixture. **Not a course.**"
+    },
+    {
+      "id": "code",
+      "type": "code",
+      "language": "python",
+      "text": "print(2 + 2)"
+    },
+    {
+      "id": "formula",
+      "type": "math",
+      "text": "a^2+b^2=c^2"
+    },
+    {
+      "id": "note",
+      "type": "callout",
+      "text": "Emulator-only synthetic content."
+    },
+    {
+      "id": "flow",
+      "type": "flowchart",
+      "label": "Start then finish",
+      "data": {
+        "nodes": [
+          {
+            "id": "a",
+            "label": "Start"
+          },
+          {
+            "id": "b",
+            "label": "Finish"
+          }
+        ],
+        "edges": [
+          {
+            "from": "a",
+            "to": "b"
+          }
+        ]
+      }
+    },
+    {
+      "id": "shape",
+      "type": "geometry",
+      "label": "Triangle ABC",
+      "data": {
+        "points": [
+          {
+            "x": 10,
+            "y": 90,
+            "label": "A"
+          },
+          {
+            "x": 50,
+            "y": 10,
+            "label": "B"
+          },
+          {
+            "x": 90,
+            "y": 90,
+            "label": "C"
+          }
+        ],
+        "closed": true
+      }
+    },
+    {
+      "id": "chart",
+      "type": "chart",
+      "label": "Synthetic values",
+      "data": {
+        "labels": [
+          "A",
+          "B"
+        ],
+        "values": [
+          2,
+          4
+        ]
+      }
+    },
+    {
+      "id": "ex",
+      "type": "example",
+      "text": "Example text."
+    },
+    {
+      "id": "quiz",
+      "type": "quiz",
+      "label": "Synthetic check",
+      "data": {
+        "prompt": "Choose A",
+        "options": [
+          "A",
+          "B"
+        ],
+        "answer": "A",
+        "hint": "The first option."
+      }
+    },
+    {
+      "id": "blank",
+      "type": "blank",
+      "label": "Synthetic blank",
+      "data": {
+        "prompt": "Fill ___",
+        "options": [
+          "A",
+          "B"
+        ],
+        "answer": "A",
+        "hint": "A"
+      }
+    },
+    {
+      "id": "steps",
+      "type": "steps",
+      "label": "Order the steps",
+      "data": {
+        "items": [
+          "First",
+          "Second"
+        ]
+      }
+    },
+    {
+      "id": "match",
+      "type": "matching",
+      "label": "Match pairs in order",
+      "data": {
+        "items": [
+          {
+            "left": "A",
+            "right": "1"
+          },
+          {
+            "left": "B",
+            "right": "2"
+          }
+        ]
+      }
+    },
+    {
+      "id": "task",
+      "type": "coding",
+      "text": "# Synthetic task\nprint(1)"
+    }
+  ]
+}

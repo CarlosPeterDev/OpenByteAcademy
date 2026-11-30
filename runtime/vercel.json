@@ -1,0 +1,12 @@
+{
+ "version":2,"installCommand":"","buildCommand":"node fetch-preview.mjs","outputDirectory":"public",
+ "headers":[
+  {"source":"/(.*)","headers":[
+   {"key":"Content-Security-Policy","value":"default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self'; worker-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors https://openbyteacademy.vercel.app https://openbyteacademy-admin.vercel.app"},
+   {"key":"Cache-Control","value":"no-store"},{"key":"X-Content-Type-Options","value":"nosniff"},{"key":"Referrer-Policy","value":"no-referrer"},
+   {"key":"Permissions-Policy","value":"camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), bluetooth=(), clipboard-read=(), clipboard-write=()"}
+  ]},
+  {"source":"/worker.js","headers":[{"key":"Content-Security-Policy","value":"default-src 'none'; script-src 'wasm-unsafe-eval'; connect-src 'none'; worker-src 'none'; base-uri 'none'; form-action 'none'"}]},
+  {"source":"/python-:hash.wasm","headers":[{"key":"Content-Type","value":"application/wasm"},{"key":"Cache-Control","value":"public, max-age=31536000, immutable"}]}
+ ]
+}
