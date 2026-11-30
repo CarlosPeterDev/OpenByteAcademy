@@ -3,6 +3,9 @@
   "installCommand": "npm ci --omit=dev --ignore-scripts",
   "buildCommand": "",
   "outputDirectory": "public",
+  "env": {
+    "NODE_OPTIONS": "--experimental-require-module"
+  },
   "functions": {
     "api/*.mjs": {
       "maxDuration": 30,
@@ -53,6 +56,14 @@
           "value": "no-store"
         }
       ]
+    },
+    {
+      "source": "/firebase-client-config.json",
+      "headers": [{"key": "Cache-Control", "value": "no-store"}]
+    },
+    {
+      "source": "/firebase-client-build.json",
+      "headers": [{"key": "Cache-Control", "value": "no-store"}]
     },
     {
       "source": "/firebase-messaging-sw.js",

@@ -61,6 +61,7 @@ android/*-key.properties
 android/app/src/*/google-services.json
 *-debug.log
 firebase-debug.log
+/firebase-dist/
 firestore-debug.log
 .vercel/
 releases/

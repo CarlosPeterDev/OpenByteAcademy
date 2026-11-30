@@ -66,6 +66,12 @@ jobs:
           node scripts/prepare-preview.mjs student
           flutter build web --release --target lib/main_admin.dart --no-web-resources-cdn --dart-define=SETUP_PREVIEW=true --dart-define=FIREBASE_CONFIGURED=false
           node scripts/prepare-preview.mjs admin
+      - name: Build both Firebase web setup targets without credentials
+        run: |
+          flutter build web --release --target lib/main_student.dart --no-web-resources-cdn --dart-define=FIREBASE_CONFIGURED=true --dart-define=FIREBASE_RUNTIME_CONFIG=true
+          node scripts/prepare-firebase-web.mjs student
+          flutter build web --release --target lib/main_admin.dart --no-web-resources-cdn --dart-define=FIREBASE_CONFIGURED=true --dart-define=FIREBASE_RUNTIME_CONFIG=true
+          node scripts/prepare-firebase-web.mjs admin
       - name: Build both Android flavors without release signing
         run: |
           flutter build apk --debug --flavor student --target lib/main_student.dart --build-number=${{ github.run_number }} --dart-define=SETUP_PREVIEW=true --dart-define=FIREBASE_CONFIGURED=false

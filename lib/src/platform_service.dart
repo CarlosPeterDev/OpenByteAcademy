@@ -9,6 +9,7 @@ import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:http/http.dart' as http;
 import 'package:uuid/uuid.dart';
+import 'firebase_client_config.dart';
 
 class PlatformService extends ChangeNotifier {
   bool ready = false;
@@ -20,7 +21,20 @@ class PlatformService extends ChangeNotifier {
   StreamSubscription<String>? _refresh;
   String? error;
   User? get user => ready ? FirebaseAuth.instance.currentUser : null;
-  static const apiOrigin = String.fromEnvironment('API_ORIGIN');
+  Map<String, String> _config = const {
+    'FIREBASE_API_KEY': String.fromEnvironment('FIREBASE_API_KEY'),
+    'FIREBASE_APP_ID': String.fromEnvironment('FIREBASE_APP_ID'),
+    'FIREBASE_PROJECT_ID': String.fromEnvironment('FIREBASE_PROJECT_ID'),
+    'FIREBASE_MESSAGING_SENDER_ID': String.fromEnvironment(
+      'FIREBASE_MESSAGING_SENDER_ID',
+    ),
+    'FIREBASE_AUTH_DOMAIN': String.fromEnvironment('FIREBASE_AUTH_DOMAIN'),
+    'APP_CHECK_SITE_KEY': String.fromEnvironment('APP_CHECK_SITE_KEY'),
+    'GOOGLE_WEB_CLIENT_ID': String.fromEnvironment('GOOGLE_WEB_CLIENT_ID'),
+    'API_ORIGIN': String.fromEnvironment('API_ORIGIN'),
+    'FCM_VAPID_KEY': String.fromEnvironment('FCM_VAPID_KEY'),
+  };
+  String get apiOrigin => _config['API_ORIGIN']!;
   static const setupPreview = bool.fromEnvironment('SETUP_PREVIEW');
   static const configured =
       bool.fromEnvironment('FIREBASE_CONFIGURED') && !setupPreview;
@@ -29,20 +43,31 @@ class PlatformService extends ChangeNotifier {
   Future<void> initialize() async {
     if (!configured) return;
     try {
+      if (kIsWeb && const bool.fromEnvironment('FIREBASE_RUNTIME_CONFIG')) {
+        final response = await http
+            .get(Uri.base.resolve('/firebase-client-config.json'))
+            .timeout(const Duration(seconds: 15));
+        if (response.statusCode != 200 || response.bodyBytes.length > 8192) {
+          throw const FormatException('Public configuration unavailable.');
+        }
+        _config = FirebaseClientConfig.parseWeb(
+          jsonDecode(response.body),
+          origin: Uri.base.origin,
+          admin: admin,
+        );
+      }
       await Firebase.initializeApp(
-        options: const FirebaseOptions(
-          apiKey: String.fromEnvironment('FIREBASE_API_KEY'),
-          appId: String.fromEnvironment('FIREBASE_APP_ID'),
-          messagingSenderId: String.fromEnvironment(
-            'FIREBASE_MESSAGING_SENDER_ID',
-          ),
-          projectId: String.fromEnvironment('FIREBASE_PROJECT_ID'),
-          authDomain: String.fromEnvironment('FIREBASE_AUTH_DOMAIN'),
+        options: FirebaseOptions(
+          apiKey: _config['FIREBASE_API_KEY']!,
+          appId: _config['FIREBASE_APP_ID']!,
+          messagingSenderId: _config['FIREBASE_MESSAGING_SENDER_ID']!,
+          projectId: _config['FIREBASE_PROJECT_ID']!,
+          authDomain: _config['FIREBASE_AUTH_DOMAIN'],
         ),
       );
       await FirebaseAppCheck.instance.activate(
         providerWeb: ReCaptchaEnterpriseProvider(
-          const String.fromEnvironment('APP_CHECK_SITE_KEY'),
+          _config['APP_CHECK_SITE_KEY']!,
         ),
         providerAndroid: const AndroidPlayIntegrityProvider(),
       );
@@ -108,7 +133,7 @@ class PlatformService extends ChangeNotifier {
         await FirebaseAuth.instance.signInWithPopup(GoogleAuthProvider());
       } else {
         await GoogleSignIn.instance.initialize(
-          serverClientId: const String.fromEnvironment('GOOGLE_WEB_CLIENT_ID'),
+          serverClientId: _config['GOOGLE_WEB_CLIENT_ID'],
         );
         final account = await GoogleSignIn.instance.authenticate();
         final token = account.authentication.idToken;
@@ -275,7 +300,7 @@ class PlatformService extends ChangeNotifier {
     }
     if (enable) await messaging.setAutoInitEnabled(true);
     final token = await messaging.getToken(
-      vapidKey: kIsWeb ? const String.fromEnvironment('FCM_VAPID_KEY') : null,
+      vapidKey: kIsWeb ? _config['FCM_VAPID_KEY'] : null,
     );
     if (token != null) {
       await call('device', {'token': token, 'enabled': enable});
